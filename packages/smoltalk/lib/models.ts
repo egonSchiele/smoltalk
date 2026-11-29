@@ -304,7 +304,7 @@ export const textModels = [
   {
     type: "text",
     modelName: "gpt-4o-mini",
-    description: "GPT-4o mini ('o' for 'omni') is a fast, affordable small model for focused tasks. It accepts both text and image inputs, and produces text outputs (including Structured Outputs). It is ideal for fine-tuning, and model outputs from a larger model like GPT-4o can be distilled to GPT-4o-mini to produce similar results at lower cost and latency. Knowledge cutoff: July 2025. Scheduled shutdown January 14, 2027 (announced 2026-10-14); migrate to gpt-6-luna.",
+    description: "GPT-4o mini ('o' for 'omni') is a fast, affordable small model for focused tasks. It accepts both text and image inputs, and produces text outputs (including Structured Outputs). It is ideal for fine-tuning, and model outputs from a larger model like GPT-4o can be distilled to GPT-4o-mini to produce similar results at lower cost and latency. Knowledge cutoff: October 2023. Scheduled shutdown January 14, 2027 (announced 2026-10-14); migrate to gpt-6-luna.",
     maxInputTokens: 128000,
     maxOutputTokens: 16384,
     inputTokenCost: 0.15,
@@ -315,7 +315,7 @@ export const textModels = [
       input: ["text", "image", "pdf"],
       output: ["text"],
     },
-    knowledge: "2023-09",
+    knowledge: "2023-10-01",
     releaseDate: "2024-07-18",
     lastUpdated: "2024-07-18",
     family: "gpt-mini",
@@ -333,7 +333,7 @@ export const textModels = [
     inputTokenCost: 2.5,
     cachedInputTokenCost: 1.25,
     outputTokenCost: 10,
-    outputTokensPerSecond: 101,
+    outputTokensPerSecond: 120,
     modalities: {
       input: ["text", "image", "pdf"],
       output: ["text"],
@@ -368,7 +368,7 @@ export const textModels = [
       input: ["text", "image", "pdf"],
       output: ["text"],
     },
-    knowledge: "2024-05",
+    knowledge: "2024-06-01",
     releaseDate: "2025-04-16",
     lastUpdated: "2025-04-16",
     family: "o",
@@ -577,7 +577,7 @@ export const textModels = [
       input: ["text", "image", "pdf"],
       output: ["text"],
     },
-    knowledge: "2024-04",
+    knowledge: "2024-06-01",
     releaseDate: "2025-04-14",
     lastUpdated: "2025-04-14",
     family: "gpt",
@@ -595,7 +595,7 @@ export const textModels = [
     inputTokenCost: 0.4,
     cachedInputTokenCost: 0.1,
     outputTokenCost: 1.6,
-    outputTokensPerSecond: 88,
+    outputTokensPerSecond: 74,
     modalities: {
       input: ["text", "image", "pdf"],
       output: ["text"],
@@ -637,7 +637,7 @@ export const textModels = [
     type: "text",
     modelName: "gpt-5",
     description: "GPT-5 is a frontier reasoning model with 400K context window. Supports reasoning tokens. Knowledge cutoff: September 2024. Scheduled shutdown December 11, 2026 (announced 2026-06-11); migrate to gpt-6.1-sol.",
-    maxInputTokens: 400000,
+    maxInputTokens: 272000,
     maxOutputTokens: 128000,
     inputTokenCost: 1.25,
     cachedInputTokenCost: 0.125,
@@ -667,7 +667,7 @@ export const textModels = [
     type: "text",
     modelName: "gpt-5-mini",
     description: "GPT-5 mini is a faster, more cost-efficient version of GPT-5 with 400K context window. Knowledge cutoff: May 2024. Scheduled shutdown December 11, 2026 (announced 2026-06-11); migrate to gpt-6.1-terra.",
-    maxInputTokens: 400000,
+    maxInputTokens: 272000,
     maxOutputTokens: 128000,
     inputTokenCost: 0.25,
     cachedInputTokenCost: 0.025,
@@ -684,7 +684,7 @@ export const textModels = [
       input: ["text", "image"],
       output: ["text"],
     },
-    knowledge: "2024-05-30",
+    knowledge: "2024-05-31",
     releaseDate: "2025-08-07",
     lastUpdated: "2025-08-07",
     family: "gpt-mini",
@@ -697,12 +697,12 @@ export const textModels = [
     type: "text",
     modelName: "gpt-5-nano",
     description: "GPT-5 nano is the fastest and most affordable GPT-5 variant with 400K context window. Knowledge cutoff: May 2024. Scheduled shutdown December 11, 2026 (announced 2026-06-11); migrate to gpt-6-luna.",
-    maxInputTokens: 400000,
+    maxInputTokens: 272000,
     maxOutputTokens: 128000,
     inputTokenCost: 0.05,
     cachedInputTokenCost: 0.005,
     outputTokenCost: 0.4,
-    outputTokensPerSecond: 158,
+    outputTokensPerSecond: 188,
     reasoning: {
       levels: ["minimal", "low", "medium", "high"],
       defaultLevel: "medium",
@@ -714,7 +714,7 @@ export const textModels = [
       input: ["text", "image"],
       output: ["text"],
     },
-    knowledge: "2024-05-30",
+    knowledge: "2024-05-31",
     releaseDate: "2025-08-07",
     lastUpdated: "2025-08-07",
     family: "gpt-nano",
@@ -762,9 +762,9 @@ export const textModels = [
     inputTokenCost: 1.75,
     cachedInputTokenCost: 0.175,
     outputTokenCost: 14,
-    outputTokensPerSecond: 74,
+    outputTokensPerSecond: 57,
     reasoning: {
-      levels: ["none", "low", "medium", "high"],
+      levels: ["none", "low", "medium", "high", "xhigh"],
       defaultLevel: "none",
       canDisable: true,
       outputsThinking: false,
@@ -792,6 +792,7 @@ export const textModels = [
     inputTokenCost: 21,
     outputTokenCost: 168,
     reasoning: {
+      levels: ["medium", "high", "xhigh"],
       canDisable: false,
       outputsThinking: false,
       outputsSignatures: false,
@@ -849,12 +850,12 @@ export const textModels = [
     type: "text",
     modelName: "gpt-5.4-mini",
     description: "GPT-5.4 mini is the strongest mini model for coding, computer use, and subagents. 400K context window. Knowledge cutoff: August 2025.",
-    maxInputTokens: 400000,
+    maxInputTokens: 272000,
     maxOutputTokens: 128000,
     inputTokenCost: 0.75,
     cachedInputTokenCost: 0.075,
     outputTokenCost: 4.5,
-    outputTokensPerSecond: 186,
+    outputTokensPerSecond: 115,
     reasoning: {
       levels: ["none", "low", "medium", "high", "xhigh"],
       defaultLevel: "none",
@@ -879,12 +880,12 @@ export const textModels = [
     type: "text",
     modelName: "gpt-5.4-nano",
     description: "GPT-5.4 nano is the fastest and most affordable GPT-5.4 variant for classification, data extraction, ranking, and sub-agents. 400K context window. Knowledge cutoff: August 2025. Scheduled shutdown April 1, 2027 (announced 2026-10-01); migrate to gpt-6-luna.",
-    maxInputTokens: 400000,
+    maxInputTokens: 272000,
     maxOutputTokens: 128000,
     inputTokenCost: 0.2,
     cachedInputTokenCost: 0.02,
     outputTokenCost: 1.25,
-    outputTokensPerSecond: 150,
+    outputTokensPerSecond: 102,
     reasoning: {
       levels: ["none", "low", "medium", "high", "xhigh"],
       defaultLevel: "none",
@@ -947,7 +948,7 @@ export const textModels = [
     inputTokenCost: 5,
     cachedInputTokenCost: 0.5,
     outputTokenCost: 30,
-    outputTokensPerSecond: 88,
+    outputTokensPerSecond: 74,
     longContext: {
       inputTokenCost: 10,
       cachedInputTokenCost: 1,
@@ -988,9 +989,9 @@ export const textModels = [
       thresholdTokens: 272000,
     },
     reasoning: {
-      levels: ["none", "low", "medium", "high", "xhigh"],
-      defaultLevel: "medium",
-      canDisable: true,
+      levels: ["medium", "high", "xhigh"],
+      defaultLevel: "high",
+      canDisable: false,
       outputsThinking: false,
       outputsSignatures: false,
     },
@@ -1131,7 +1132,7 @@ export const textModels = [
     cachedInputTokenCost: 0.4,
     cacheCreationInputTokenCost: 10,
     outputTokenCost: 40,
-    outputTokensPerSecond: 49,
+    outputTokensPerSecond: 41,
     longContext: {
       inputTokenCost: 16,
       cachedInputTokenCost: 0.8,
@@ -1167,7 +1168,7 @@ export const textModels = [
     cachedInputTokenCost: 0.1,
     cacheCreationInputTokenCost: 2.5,
     outputTokenCost: 10,
-    outputTokensPerSecond: 70,
+    outputTokensPerSecond: 58,
     longContext: {
       inputTokenCost: 4,
       cachedInputTokenCost: 0.2,
@@ -1241,7 +1242,7 @@ export const textModels = [
     cachedInputTokenCost: 0.01,
     cacheCreationInputTokenCost: 0.125,
     outputTokenCost: 0.5,
-    outputTokensPerSecond: 98,
+    outputTokensPerSecond: 118,
     longContext: {
       inputTokenCost: 0.2,
       cachedInputTokenCost: 0.02,
@@ -1279,7 +1280,7 @@ export const textModels = [
     cachedInputTokenCost: 0.4,
     cacheCreationInputTokenCost: 5,
     outputTokenCost: 20,
-    outputTokensPerSecond: 91,
+    outputTokensPerSecond: 109,
     longContext: {
       inputTokenCost: 8,
       cachedInputTokenCost: 0.8,
@@ -1392,7 +1393,7 @@ export const textModels = [
     inputTokenCost: 2,
     cachedInputTokenCost: 0.1,
     outputTokenCost: 10,
-    outputTokensPerSecond: 57,
+    outputTokensPerSecond: 68,
     inputAudioTokenCost: 2,
     priceChange: {
       date: "2026-12-01",
@@ -1464,6 +1465,7 @@ export const textModels = [
     description: "Gemini 4 Neon (GA November 18, 2026). 1M context window (a unified input and output limit), 64K output per synchronous request by default (up to 1,048,576 with long decode); maxInputTokens leaves room for a full 64K output. $3.00 input (all modalities) / $15.00 output / $0.15 cache read per 1M, flat across the full context window; no introductory price. Paid tier only. Implicit caching only; explicit caching is not supported. Thinking levels low/medium/high/xhigh (default high) — `minimal` returns an error. Out-of-range temperature/top_p/top_k return a 400; in-range values are ignored.",
     maxInputTokens: 983040,
     maxOutputTokens: 65536,
+    outputTokensPerSecond: 99,
     inputTokenCost: 3,
     cachedInputTokenCost: 0.15,
     outputTokenCost: 15,
@@ -1949,7 +1951,7 @@ export const textModels = [
   {
     type: "text",
     modelName: "gemini-2.0-flash",
-    description: "Workhorse model for all daily tasks. Strong overall performance and supports real-time streaming Live API. 1M context window. RETIRED: Shut down June 1, 2026. Use gemini-2.5-flash instead.",
+    description: "Workhorse model for all daily tasks. Strong overall performance and supports real-time streaming Live API. 1M context window. RETIRED: Shut down June 1, 2026. Use gemini-3.6-flash instead.",
     maxInputTokens: 1048576,
     maxOutputTokens: 8192,
     inputTokenCost: 0.1,
@@ -1984,7 +1986,7 @@ export const textModels = [
   {
     type: "text",
     modelName: "gemini-2.0-flash-lite",
-    description: "Cost effective offering to support high throughput. RETIRED: Shut down June 1, 2026. Use gemini-2.5-flash-lite instead.",
+    description: "Cost effective offering to support high throughput. RETIRED: Shut down June 1, 2026. Use gemini-3.1-flash-lite instead.",
     maxInputTokens: 1048576,
     maxOutputTokens: 8192,
     inputTokenCost: 0.075,
@@ -2230,7 +2232,7 @@ export const textModels = [
   {
     type: "text",
     modelName: "claude-opus-4-7",
-    description: "Claude Opus 4.7 for complex reasoning and agentic coding. Features Adaptive Thinking that auto-tunes reasoning compute per request. 1M context window, 128K max output. Knowledge cutoff: January 2026.",
+    description: "Claude Opus 4.7 — legacy model; prefer claude-opus-5-5. Complex reasoning and agentic coding. Features Adaptive Thinking that auto-tunes reasoning compute per request. 1M context window, 128K max output. Knowledge cutoff: January 2026.",
     maxInputTokens: 1000000,
     maxOutputTokens: 128000,
     inputTokenCost: 5,
@@ -2354,7 +2356,7 @@ export const textModels = [
   {
     type: "text",
     modelName: "claude-sonnet-4-6",
-    description: "The best combination of speed and intelligence. 1M context window, 128K max output.",
+    description: "Claude Sonnet 4.6 — legacy model. Use claude-sonnet-5-5 instead. 1M context window, 128K max output.",
     maxInputTokens: 1000000,
     maxOutputTokens: 128000,
     inputTokenCost: 3,
@@ -2423,7 +2425,7 @@ export const textModels = [
   {
     type: "text",
     modelName: "claude-haiku-4-5-20251001",
-    description: "The fastest Claude model with near-frontier intelligence. 200K context window, 64K max output.",
+    description: "Claude Haiku 4.5 — legacy model. Use claude-haiku-5-5 instead. 200K context window, 64K max output.",
     maxInputTokens: 200000,
     maxOutputTokens: 64000,
     inputTokenCost: 1,
@@ -2452,7 +2454,7 @@ export const textModels = [
   {
     type: "text",
     modelName: "claude-3-7-sonnet-latest",
-    description: "Claude 3.7 Sonnet — legacy model. Use claude-sonnet-4-6 instead.",
+    description: "Claude 3.7 Sonnet — retired 2026-02-19. Use claude-sonnet-5-5 instead.",
     maxInputTokens: 200000,
     maxOutputTokens: 8192,
     inputTokenCost: 3,
@@ -2482,7 +2484,7 @@ export const textModels = [
   {
     type: "text",
     modelName: "claude-haiku-4-5",
-    description: "Undated alias for claude-haiku-4-5-20251001. The fastest Claude model with near-frontier intelligence.",
+    description: "Undated alias for claude-haiku-4-5-20251001. Legacy model; use claude-haiku-5-5 instead.",
     maxInputTokens: 200000,
     maxOutputTokens: 64000,
     inputTokenCost: 1,
@@ -2511,7 +2513,7 @@ export const textModels = [
   {
     type: "text",
     modelName: "claude-opus-4-5",
-    description: "Claude Opus 4.5 — earlier Opus generation. Prefer claude-opus-5-5. Supports the effort parameter alongside budget_tokens thinking.",
+    description: "Claude Opus 4.5 — earlier Opus generation. Deprecated 2026-11-23; retires January 22, 2027. Migrate to claude-opus-5-5. Supports the effort parameter alongside budget_tokens thinking.",
     maxInputTokens: 200000,
     maxOutputTokens: 64000,
     inputTokenCost: 5,
@@ -2547,7 +2549,7 @@ export const textModels = [
     cachedInputTokenCost: 0.3,
     cacheCreationInputTokenCost: 3.75,
     outputTokenCost: 15,
-    outputTokensPerSecond: 54,
+    outputTokensPerSecond: 64,
     reasoning: {
       thinkingStyle: "budget",
       canDisable: true,
@@ -2575,6 +2577,8 @@ export const textModels = [
     inputTokenCost: 15,
     outputTokenCost: 120,
     reasoning: {
+      levels: ["high"],
+      defaultLevel: "high",
       canDisable: false,
       outputsThinking: false,
       outputsSignatures: false,
@@ -2714,7 +2718,7 @@ export const imageModels = [
     modelName: "gemini-3.1-flash-image-preview",
     provider: "google",
     description:
-      "DEPRECATED: Preview version. Use gemini-3.1-flash-image instead.",
+      "DEPRECATED: Preview version, shut down June 25, 2026. Use gemini-nano-banana-2.1 instead.",
     costPerImage: 0.067,
     disabled: true,
   },
@@ -2839,7 +2843,7 @@ export const decisionModels: DecisionModel[] = [
   },
   // Other vendors' decision models on OpenRouter's System One route.
   //
-  // Hand-maintained: a snapshot of OpenRouter's list taken 2026-11-18. The
+  // Hand-maintained: a snapshot of OpenRouter's list taken 2026-11-28. The
   // list changes often, and nothing refreshes these entries
   // (scripts/refresh-from-modelsdev.ts writes only text models). To redo
   // them, fetch the list (no key needed):
@@ -2855,6 +2859,30 @@ export const decisionModels: DecisionModel[] = [
   // OpenRouter describes Span-01 Lite as "the free, lighter tier of Span-01".
   // No entry has maxQuestions: neither the list nor OpenRouter's decisions
   // reference states a question cap for these models or for the route.
+  {
+    type: "decision",
+    modelName: "antdigital/lingdt-decision-fast-1.0:free",
+    provider: "openrouter",
+    description:
+      "LingDT Decision Fast 1.0, Ant Digital's Ling-based decision model for software engineering judgments over code, through OpenRouter's free route.",
+    inputTokenCost: 0,
+  },
+  {
+    type: "decision",
+    modelName: "baseten/groundhog-1",
+    provider: "openrouter",
+    description:
+      "Groundhog 1, a decision model from Baseten's Base Labs built on Gemma 4 26B A4B (mixture-of-experts, 4B active), through OpenRouter.",
+    inputTokenCost: 0.035,
+  },
+  {
+    type: "decision",
+    modelName: "baseten/bison-1",
+    provider: "openrouter",
+    description:
+      "Bison 1, a 31B decision model from Baseten's Base Labs built on Gemma 4 31B, through OpenRouter.",
+    inputTokenCost: 0.1,
+  },
   {
     type: "decision",
     modelName: "microsoft/microsoft-decision-1.1",
@@ -2884,16 +2912,16 @@ export const decisionModels: DecisionModel[] = [
     modelName: "heygen/heygen-decision-1-turbo",
     provider: "openrouter",
     description:
-      "HeyGen Decision 1 Turbo, the lower-cost variant of HeyGen Decision 1 (text, images, and video), through OpenRouter.",
-    inputTokenCost: 0.09,
+      "HeyGen Decision 1 Turbo, the lower-cost variant of HeyGen Decision 1 (text, images, and video), through OpenRouter. Listed at a discounted $0.042 per 1M input tokens (about 53% off $0.09) as of 2026-11-28.",
+    inputTokenCost: 0.042,
   },
   {
     type: "decision",
     modelName: "heygen/heygen-decision-1",
     provider: "openrouter",
     description:
-      "HeyGen Decision 1, HeyGen's decision model over text, images, and video, through OpenRouter.",
-    inputTokenCost: 0.14,
+      "HeyGen Decision 1, HeyGen's decision model over text, images, and video, through OpenRouter. Listed at a discounted $0.07 per 1M input tokens (50% off $0.14) as of 2026-11-28.",
+    inputTokenCost: 0.07,
   },
   {
     type: "decision",
@@ -2950,14 +2978,6 @@ export const decisionModels: DecisionModel[] = [
     description:
       "Joey 1, a 2B decision model from Baseten's Base Labs built on Qwen3.5-2B, through OpenRouter.",
     inputTokenCost: 0.01,
-  },
-  {
-    type: "decision",
-    modelName: "liquid/d1.1",
-    provider: "openrouter",
-    description:
-      "d1.1, Liquid AI's structured decision model and the successor to d1, through OpenRouter.",
-    inputTokenCost: 0.02,
   },
   {
     type: "decision",
@@ -3073,19 +3093,11 @@ export const decisionModels: DecisionModel[] = [
   },
   {
     type: "decision",
-    modelName: "liquid/d1",
-    provider: "openrouter",
-    description:
-      "d1, Liquid AI's structured decision model, through OpenRouter.",
-    inputTokenCost: 0.02,
-  },
-  {
-    type: "decision",
     modelName: "cloudflare/clef-flash",
     provider: "openrouter",
     description:
-      "Clef Flash, the fast 9B member of Cloudflare's open-source Clef family (Qwen3.5-9B), through OpenRouter.",
-    inputTokenCost: 0.019,
+      "Clef Flash, the fast 9B member of Cloudflare's open-source Clef family (Qwen3.5-9B), through OpenRouter. OpenRouter lists $0.038 per 1M input tokens; its DeepInfra endpoint charges $0.019.",
+    inputTokenCost: 0.038,
   },
   {
     type: "decision",

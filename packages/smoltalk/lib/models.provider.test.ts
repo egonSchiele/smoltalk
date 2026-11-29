@@ -100,9 +100,9 @@ describe("decision model providers", () => {
     expect(getModel("cloudflare/clef-flash")).toMatchObject({
       type: "decision",
       provider: "openrouter",
-      inputTokenCost: 0.019,
+      inputTokenCost: 0.038,
     });
-    expect(getModel("liquid/d1")?.provider).toBe("openrouter");
+    expect(getModel("liquid/d1.2")?.provider).toBe("openrouter");
   });
 });
 
