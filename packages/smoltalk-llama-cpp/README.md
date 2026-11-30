@@ -59,6 +59,8 @@ const modelPath = await resolveModel("hf:unsloth/Qwen3.5-0.8B-GGUF:Q8_0", "./mod
 
 Without `onProgress`, a download draws a progress bar when stdout is a terminal or `CI` is set, and shows nothing otherwise. The bar is written to stdout, so it stays out of a program's output when that output is piped or sent to a file. Before 0.10.0, the bar was always drawn.
 
+In CI the bar is drawn even when stdout is a pipe, since a CI log that goes quiet for minutes looks hung. So a CI test that checks a program's stdout gets the bar's lines in it whenever the model isn't downloaded yet. Pass `onProgress`, or set `CI=false` for that program, to keep them out.
+
 ## Structured output and thinking models
 
 Pass `responseFormat` as usual and the reply is held to the schema with a
