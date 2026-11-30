@@ -57,7 +57,7 @@ const modelPath = await resolveModel("hf:unsloth/Qwen3.5-0.8B-GGUF:Q8_0", "./mod
 });
 ```
 
-Without `onProgress`, a download draws a progress bar when stdout is a terminal, and shows nothing otherwise. The bar is written to stdout, so it stays out of a program's output when that output is piped.
+Without `onProgress`, a download draws a progress bar when stdout is a terminal or `CI` is set, and shows nothing otherwise. The bar is written to stdout, so it stays out of a program's output when that output is piped or sent to a file. Before 0.10.0, the bar was always drawn.
 
 ## Structured output and thinking models
 
