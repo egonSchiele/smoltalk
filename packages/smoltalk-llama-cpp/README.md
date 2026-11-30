@@ -45,6 +45,20 @@ npx --no node-llama-cpp chat
 
 See the [node-llama-cpp getting-a-model guide](https://node-llama-cpp.withcat.ai/guide/#getting-a-model-file) for more.
 
+From code, `resolveModel` downloads a model into a folder and returns the `.gguf` path. A path to a file you already have comes back as it is. Pass `onProgress` to show the download your own way:
+
+```ts
+import { resolveModel } from "smoltalk-llama-cpp";
+
+const modelPath = await resolveModel("hf:unsloth/Qwen3.5-0.8B-GGUF:Q8_0", "./models", {
+  onProgress: ({ downloadedSize, totalSize }) => {
+    console.log(`${downloadedSize} of ${totalSize} bytes`);
+  },
+});
+```
+
+Without `onProgress`, a download draws a progress bar when stdout is a terminal, and shows nothing otherwise. The bar is written to stdout, so it stays out of a program's output when that output is piped.
+
 ## Structured output and thinking models
 
 Pass `responseFormat` as usual and the reply is held to the schema with a

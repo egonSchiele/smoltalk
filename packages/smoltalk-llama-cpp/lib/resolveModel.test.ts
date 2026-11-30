@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { mkdtemp, realpath, writeFile } from "fs/promises";
 import { tmpdir } from "os";
 import path from "path";
-import { resolveModel } from "./resolveModel.js";
+import { downloadOutput, resolveModel } from "./resolveModel.js";
 
 // realpath: on macOS tmpdir() is a symlink (/var → /private/var), and cwd is
 // always the real path, so resolve-from-cwd assertions need the real dir.
@@ -34,5 +34,24 @@ describe("resolveModel", () => {
     } finally {
       process.chdir(prevCwd);
     }
+  });
+});
+
+describe("downloadOutput", () => {
+  it("sends progress to the caller and draws no bar when given onProgress", () => {
+    const onProgress = () => {};
+    expect(downloadOutput(onProgress, true)).toEqual({
+      cli: false,
+      onProgress,
+    });
+  });
+
+  it("draws the bar on a terminal when there is no onProgress", () => {
+    expect(downloadOutput(undefined, true)).toEqual({ cli: true });
+  });
+
+  // The bar goes to stdout, so a piped stdout would get it in its output.
+  it("draws nothing when stdout is not a terminal", () => {
+    expect(downloadOutput(undefined, false)).toEqual({ cli: false });
   });
 });
