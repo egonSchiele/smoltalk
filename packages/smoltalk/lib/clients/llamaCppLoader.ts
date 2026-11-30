@@ -12,7 +12,18 @@ import type { DecideProvider } from "../decide.js";
  */
 export type LlamaCppModule = {
   LlamaCPP: typeof BaseClient;
-  resolveModel: (uriOrPath: string, cacheDir: string) => Promise<string>;
+  /** `options.onProgress` is read from smoltalk-llama-cpp 0.10.0. An older
+   *  plugin ignores it and draws its own progress bar. */
+  resolveModel: (
+    uriOrPath: string,
+    cacheDir: string,
+    options?: {
+      onProgress?: (progress: {
+        downloadedSize: number;
+        totalSize: number;
+      }) => void;
+    },
+  ) => Promise<string>;
   /** Present from smoltalk-llama-cpp 0.5.0. Absent on older plugins, which
    *  then serve chat only. */
   embed?: EmbedProvider;
