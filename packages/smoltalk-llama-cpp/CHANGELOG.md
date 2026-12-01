@@ -1,4 +1,9 @@
+## version 0.10.0 (11/30/2026)
+
+download progress to the caller
+
 ## version 0.9.2 (11/10/2026)
+
 Make tool calls work with optional and any-typed parameters.
 
 ## version 0.9.1 (11/10/2026)
