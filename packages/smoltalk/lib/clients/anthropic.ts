@@ -180,17 +180,25 @@ type AdaptiveThinking = { type: "adaptive"; display?: "summarized" };
 type ThinkingParam = BudgetThinking | AdaptiveThinking;
 
 /** `thinking` with its text asked for as a summary when the caller set
- *  `reasoningSummary`. Opus 4.7 and the Claude 5 models default to
- *  `display: "omitted"`, which returns thinking blocks with no text. No
- *  thinking stays no thinking: a summary never turns thinking on. */
+ *  `reasoningSummary`. Opus 4.7 and later models default to
+ *  `display: "omitted"`, which returns thinking blocks with no text. A
+ *  summary never turns thinking on: with no thinking param, only a model
+ *  that thinks on every request gets one. */
 function withSummarizedDisplay(
   thinking: ThinkingParam | undefined,
   reasoningSummary: boolean,
+  modelAlwaysThinks: boolean,
 ): ThinkingParam | undefined {
-  if (thinking === undefined || !reasoningSummary) {
+  if (!reasoningSummary) {
     return thinking;
   }
-  return { ...thinking, display: "summarized" };
+  if (thinking !== undefined) {
+    return { ...thinking, display: "summarized" };
+  }
+  if (modelAlwaysThinks) {
+    return { type: "adaptive", display: "summarized" };
+  }
+  return undefined;
 }
 /**
  * Anthropic's `output_config` — carries the adaptive-thinking effort level
@@ -218,6 +226,17 @@ function thinkingStyleFor(
     return model.reasoning.thinkingStyle;
   }
   return "adaptive";
+}
+
+/** True for an adaptive model the registry says thinks on every request
+ *  (`canDisable: false`), such as Opus 5.5. Sending it a thinking param
+ *  turns nothing on. */
+function alwaysThinks(modelName: ModelName, modelData?: ModelDataBlob): boolean {
+  const model = getModel(modelName, modelData);
+  if (!model || !isTextModel(model) || model.reasoning?.canDisable !== false) {
+    return false;
+  }
+  return thinkingStyleFor(modelName, modelData) === "adaptive";
 }
 
 /**
@@ -406,7 +425,11 @@ export class SmolAnthropic extends BaseClient implements SmolClient {
     // shape this specific model accepts. Both `thinking.enabled` and
     // `reasoningEffort` are treated as a request to think.
     const { thinking: resolvedThinking, outputConfig: effortConfig } = this.resolveThinking(config);
-    const thinking = withSummarizedDisplay(resolvedThinking, config.reasoningSummary === true);
+    const thinking = withSummarizedDisplay(
+      resolvedThinking,
+      config.reasoningSummary === true,
+      alwaysThinks(this.getModel(), this.config.modelData),
+    );
 
     // Provider-native structured output. Anthropic constrains the response to a
     // JSON schema via `output_config.format` (grammar-constrained decoding) —

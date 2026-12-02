@@ -112,14 +112,17 @@ way:
 
 The rules:
 
-- **It never turns thinking on.** On Anthropic, `display` is added only when
-  `thinking` or `reasoningEffort` already turned thinking on.
+- **It never turns thinking on.** On Anthropic, `display` is added when
+  `thinking` or `reasoningEffort` already turned thinking on. A model the
+  registry marks `canDisable: false`, such as Opus 5.5, thinks on every
+  request, so it gets `{ type: "adaptive", display: "summarized" }` from the
+  option alone.
 - **It applies only to a model the registry marks as reasoning**, on
   `openai-responses` and `google`. OpenAI refuses `reasoning` settings on a
   model that does not reason. `BaseClient.isReasoningModel` makes the check.
   It reads only the registry, so `replayReasoning: false` does not turn
   summaries off. A client built with no provider never gets a summary.
-- **Anthropic's newer models need it.** Opus 4.7 and the Claude 5 models
+- **Anthropic's newer models need it.** Opus 4.7 and every later model
   default to `display: "omitted"`, which returns thinking blocks with empty
   text. Opus 4.6, Sonnet 4.6, and older models default to `"summarized"`.
 - **`PromptResult.reasoning` holds the text for every provider**, whether or

@@ -352,6 +352,23 @@ describe("SmolAnthropic.buildRequest thinking normalization", () => {
     expect(thinking).toEqual({ type: "enabled", budget_tokens: 8000, display: "summarized" });
   });
 
+  // Opus 5.5 thinks on every request (`canDisable: false`) and defaults to
+  // display "omitted", so it needs the thinking param to return any text.
+  it("asks for summarized thinking on a model that always thinks", () => {
+    const { thinking } = build(clientFor("claude-opus-5-5"), {
+      messages: [userMessage("hi")],
+      reasoningSummary: true,
+    });
+    expect(thinking).toEqual({ type: "adaptive", display: "summarized" });
+  });
+
+  it("sends no thinking param to a model that always thinks when no summary is asked for", () => {
+    const { thinking } = build(clientFor("claude-opus-5-5"), {
+      messages: [userMessage("hi")],
+    });
+    expect(thinking).toBeUndefined();
+  });
+
   // Guard: passes before and after reasoningSummary existed.
   it("does not turn thinking on for reasoningSummary alone", () => {
     const { thinking } = build(clientFor("claude-opus-4-8"), {
