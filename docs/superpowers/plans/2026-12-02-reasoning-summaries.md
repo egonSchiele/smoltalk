@@ -1,0 +1,286 @@
+# Reasoning Summaries Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** Add a `reasoningSummary: true` option to `SmolConfig` that asks each provider for a summary of the model's reasoning. The summary text always lands in `PromptResult.reasoning`, whichever provider returned it.
+
+**Architecture:** Each client translates the option into its provider's own request field. A single helper in `BaseClient` fills `PromptResult.reasoning` from thinking blocks, for both the sync path and the stream path, so a caller reads one field for every provider.
+
+**Tech Stack:** TypeScript, vitest, the OpenAI, Anthropic, and Google SDKs smoltalk already uses.
+
+**Spec:** None. The design comes from a brainstorm in agency-lang on 2026-12-02. This section records it.
+
+## Background
+
+Agency's agent wants to show the user a one-line status of what the model is doing, without spending an extra model call on it. Many models think before they answer. Providers do not return the raw thinking, but several return a short summary of it if the request asks. The summary arrives in the same reply as the tool calls, so it costs no extra round. An OpenAI summary starts with a bold heading, such as `**Reading files for answers**`, which works as a status line.
+
+We tried this in agency-lang on 2026-12-02 with no smoltalk change, by passing `rawAttributes: { reasoning: { effort: "high", summary: "auto" } }` to `gpt-5.5` through `openai-responses`. The summary came back in `PromptResult.reasoning`. The experiment found three problems that this plan fixes:
+
+1. **`rawAttributes` replaces the effort.** smoltalk copies `rawAttributes` over the request it built, so `reasoning: { summary }` throws away the `reasoning: { effort }` that `reasoningEffort` set. The new option merges the two.
+2. **The same `rawAttributes` crashes Chat Completions.** The `openai` provider sent `reasoning` as a top-level field, and OpenAI answered `400 Unknown parameter: 'reasoning'`. A caller that switches models cannot pass that attribute safely. The new option is ignored by providers that cannot return a summary.
+3. **Each provider asks differently, and the text lands in different places.**
+
+| Provider | How to ask | Where the text lands today |
+|---|---|---|
+| `openai-responses` | `reasoning.summary: "auto"` | `PromptResult.reasoning` (`addReasoning` in `openaiResponses.ts`) |
+| `anthropic` | `thinking.display: "summarized"`, with thinking on | `PromptResult.thinkingBlocks` only |
+| `google` | `thinkingConfig.includeThoughts: true` | `PromptResult.thinkingBlocks` only |
+| `openai` (Chat Completions) | Not possible. The API returns no reasoning text. | Nothing |
+| OpenRouter, compatible servers | Already returned with no request | `PromptResult.reasoning` |
+
+## Decisions
+
+- **The option is `reasoningSummary?: boolean` on `SmolConfig`, off by default.** A request without it is unchanged. OpenAI also offers `"concise"` and `"detailed"`. We leave them out until a caller needs one, and always send `"auto"`.
+- **The option never turns thinking on.** It asks for a summary of thinking the model already does. On Anthropic, thinking stays off unless `thinking` or `reasoningEffort` turns it on, so the option adds nothing there. Turning thinking on costs tokens, and that is the caller's choice.
+- **On `openai-responses`, the option applies only to a model the registry marks as reasoning.** OpenAI refuses `reasoning` settings on a model that does not reason, such as `gpt-4o`. This is the same rule `asksForEncryptedReasoning` already uses, and it reuses the same registry lookup.
+- **`PromptResult.reasoning` is filled from thinking blocks for every provider, whether or not the option is set.** Today an Anthropic or Google caller has to read `thinkingBlocks` to get the text. After this change, `reasoning` holds the text for every provider. This is a visible change: a caller that logs `reasoning` will log Anthropic and Google thinking text it did not log before. The owner should confirm this decision when reviewing the plan.
+- **`rawAttributes` still wins.** A caller who passes `rawAttributes: { reasoning: … }` replaces the whole `reasoning` object, as today. That is the existing rule for raw attributes, and this plan does not change it.
+- **Chat Completions and every other provider ignore the option**, the same way they ignore `logprobs`.
+
+## Global Constraints
+
+- Never run prettier in this repo. Match the surrounding style by hand.
+- Do not bump the version or edit `CHANGELOG.md`. The owner does both when publishing.
+- On a fresh worktree, run `pnpm install` and then `pnpm --filter smoltalk build` before `pnpm test` or `pnpm typecheck`.
+- Use types instead of interfaces, and objects instead of maps.
+
+## Review Focus
+
+1. **A non-reasoning model through `openai-responses`** (`gpt-4o`) with `reasoningSummary: true` must get the same request as without it. Otherwise OpenAI refuses the call. Task 1 pins this.
+2. **`reasoningSummary` with `reasoningEffort`** on `openai-responses` must send both, as `reasoning: { effort, summary: "auto" }`. This is the bug the experiment found. Task 1 pins this.
+3. **Anthropic with thinking off** and `reasoningSummary: true` must send no `thinking` field at all. Task 2 pins this.
+4. **A reply with no reasoning** must leave `PromptResult.reasoning` absent, not set to `""`. Task 1 pins this for the helper, which every provider goes through.
+5. **An OpenAI organization that is not verified.** OpenAI may refuse a reasoning summary request from an organization it has not verified. The request then fails the way any other 400 does. No test can pin this without such an account. The CLAUDE.md section in Task 3 says so, which is why the option is off by default.
+
+---
+
+### Task 1: The option, OpenAI Responses, and `reasoning` from thinking blocks
+
+**Files:**
+- Modify: `packages/smoltalk/lib/types.ts` (the `SmolConfig` type, next to `reasoningEffort` and `replayReasoning`)
+- Modify: `packages/smoltalk/lib/clients/openaiResponses.ts` (`buildRequest`, where it sets `request.reasoning`)
+- Modify: `packages/smoltalk/lib/util/reasoning.ts`
+- Modify: `packages/smoltalk/lib/clients/baseClient.ts` (`textSync`, where it calls `repairToolCalls`, and `repairChunk`)
+- Test: `packages/smoltalk/lib/clients/openaiResponses.reasoning.test.ts`
+- Test: `packages/smoltalk/lib/util/reasoning.test.ts`
+
+**Interfaces:**
+- Produces: `SmolConfig.reasoningSummary?: boolean`, with the doc comment "Ask the provider for a summary of the model's reasoning, returned in `PromptResult.reasoning`. Ignored by providers that cannot return one. Never turns thinking on."
+- Produces: `withReasoningText(result: PromptResult): PromptResult` in `util/reasoning.ts`. When `result.reasoning` is absent and `result.thinkingBlocks` has blocks with text, it returns a copy with `reasoning` set to those texts joined by `"\n\n"`, the same separator `responsesReasoningText` uses. Otherwise it returns `result` unchanged.
+
+- [ ] **Step 1: Write the failing request tests** in `openaiResponses.reasoning.test.ts`, in a new `describe("SmolOpenAiResponses reasoning summaries")`, using the file's `build` helper:
+
+```ts
+it("asks for a summary on a reasoning model", () => {
+  expect(build(REASONING_MODEL, { reasoningSummary: true }).reasoning).toEqual({ summary: "auto" });
+});
+
+it("keeps the effort when it asks for a summary", () => {
+  expect(build(REASONING_MODEL, { reasoningSummary: true, reasoningEffort: "high" }).reasoning)
+    .toEqual({ effort: "high", summary: "auto" });
+});
+
+it("leaves a model that does not reason alone", () => {
+  expect(build(PLAIN_MODEL, { reasoningSummary: true }).reasoning).toBeUndefined();
+});
+
+it("sends no summary when the option is off", () => {
+  expect(build(REASONING_MODEL, { reasoningEffort: "high" }).reasoning).toEqual({ effort: "high" });
+});
+
+it("lets rawAttributes replace the reasoning object", () => {
+  const request = build(REASONING_MODEL, {
+    reasoningSummary: true,
+    rawAttributes: { reasoning: { effort: "low" } },
+  });
+  expect(request.reasoning).toEqual({ effort: "low" });
+});
+```
+
+- [ ] **Step 2: Write the failing helper tests** in `util/reasoning.test.ts`:
+
+```ts
+describe("withReasoningText", () => {
+  const base = { output: null, toolCalls: [], model: "m" } as PromptResult;
+
+  it("joins the thinking blocks' text into reasoning", () => {
+    const result = withReasoningText({
+      ...base,
+      thinkingBlocks: [{ text: "first" }, { text: "second" }],
+    } as PromptResult);
+    expect(result.reasoning).toBe("first\n\nsecond");
+  });
+
+  it("keeps reasoning the provider already set", () => {
+    const result = withReasoningText({
+      ...base,
+      reasoning: "from the provider",
+      thinkingBlocks: [{ text: "block" }],
+    } as PromptResult);
+    expect(result.reasoning).toBe("from the provider");
+  });
+
+  it("leaves reasoning absent when no block has text", () => {
+    const result = withReasoningText({ ...base, thinkingBlocks: [{ text: "" }] } as PromptResult);
+    expect("reasoning" in result).toBe(false);
+  });
+});
+```
+
+- [ ] **Step 3: Run the tests and see them fail**
+
+Run: `cd packages/smoltalk && npx vitest run lib/clients/openaiResponses.reasoning.test.ts lib/util/reasoning.test.ts`
+Expected: the five request tests and the three helper tests fail. The tests that were already in the file still pass.
+
+- [ ] **Step 4: Implement**
+
+Add `reasoningSummary` to `SmolConfig`. In `buildRequest`, build `request.reasoning` from both settings. Send `effort` when `reasoningEffort` is set. Send `summary: "auto"` when `reasoningSummary` is true and the model is a reasoning model. For that check, factor the registry lookup out of `asksForEncryptedReasoning` into a private `isReasoningModel(config)`, and have both callers use it. Leave `request.reasoning` unset when neither applies. `rawAttributes` is still applied last.
+
+Write `withReasoningText` in `util/reasoning.ts`. In `BaseClient`, apply it to the final result in `textSync`, next to `repairToolCalls`, and to the `done` chunk's result in `repairChunk`.
+
+- [ ] **Step 5: Run the tests and see them pass**
+
+Run: `cd packages/smoltalk && npx vitest run lib/clients/openaiResponses.reasoning.test.ts lib/util/reasoning.test.ts`
+Expected: PASS
+
+- [ ] **Step 6: Typecheck and commit**
+
+Run: `pnpm typecheck`
+Expected: no errors.
+
+Write the commit message to a file and commit with `git commit -F <file>`. Subject: "reasoningSummary: ask OpenAI for a reasoning summary, and fill reasoning from thinking blocks".
+
+### Task 2: Anthropic and Google
+
+**Files:**
+- Modify: `packages/smoltalk/lib/clients/anthropic.ts` (`resolveThinking`, and the `BudgetThinking` and `AdaptiveThinking` types above it)
+- Modify: `packages/smoltalk/lib/clients/google.ts` (the `thinkingConfig` block in `buildRequest`)
+- Test: `packages/smoltalk/lib/clients/anthropic.test.ts`, in the existing `describe("SmolAnthropic.buildRequest thinking normalization")`
+- Test: `packages/smoltalk/lib/clients/google.buildRequest.test.ts`, in the existing `describe("SmolGoogle.buildRequest — thinking config")`
+
+**Interfaces:**
+- Consumes: `SmolConfig.reasoningSummary` from Task 1.
+- Produces: no new names. `ThinkingParam` gains an optional `display?: "summarized"` on both shapes.
+
+- [ ] **Step 1: Write the failing Anthropic tests**, using the describe block's `clientFor(model)` and the file's `build(client, config)`:
+
+```ts
+it("asks for summarized adaptive thinking when reasoningSummary is set", () => {
+  const { thinking } = build(clientFor("claude-opus-4-8"), {
+    messages: [userMessage("hi")],
+    reasoningEffort: "high",
+    reasoningSummary: true,
+  });
+  expect(thinking).toEqual({ type: "adaptive", display: "summarized" });
+});
+
+it("asks for summarized budget thinking when reasoningSummary is set", () => {
+  const { thinking } = build(clientFor("claude-haiku-4-5-20251001"), {
+    messages: [userMessage("hi")],
+    thinking: { enabled: true, budgetTokens: 8000 },
+    reasoningSummary: true,
+  });
+  expect(thinking).toEqual({ type: "enabled", budget_tokens: 8000, display: "summarized" });
+});
+
+it("does not turn thinking on for reasoningSummary alone", () => {
+  const { thinking } = build(clientFor("claude-opus-4-8"), {
+    messages: [userMessage("hi")],
+    reasoningSummary: true,
+  });
+  expect(thinking).toBeUndefined();
+});
+```
+
+- [ ] **Step 2: Write the failing Google tests**, using the file's `build(model, config)`. The first test compares against the same request without the option, so it does not depend on which thinking field a model's branch builds:
+
+```ts
+it("adds includeThoughts to the thinking config an effort builds", () => {
+  const without = build("gemini-3-flash-preview", { reasoningEffort: "high" });
+  const withSummary = build("gemini-3-flash-preview", { reasoningEffort: "high", reasoningSummary: true });
+  expect(withSummary.config.thinkingConfig).toEqual({
+    ...without.config.thinkingConfig,
+    includeThoughts: true,
+  });
+});
+
+it("requests thought summaries for reasoningSummary alone", () => {
+  const request = build("gemini-3-flash-preview", { reasoningSummary: true });
+  expect(request.config.thinkingConfig).toEqual({ includeThoughts: true });
+});
+```
+
+- [ ] **Step 3: Run the tests and see them fail**
+
+Run: `cd packages/smoltalk && npx vitest run lib/clients/anthropic.test.ts lib/clients/google.buildRequest.test.ts`
+Expected: the five new tests fail. The existing tests pass.
+
+- [ ] **Step 4: Implement**
+
+In `resolveThinking`, add `display: "summarized"` to whichever thinking shape it returns when `config.reasoningSummary` is true. Change nothing when it returns no thinking. In Google's `buildRequest`, when `config.reasoningSummary` is true, set `includeThoughts: true` on the `thinkingConfig` the existing branches build. When no branch built one, set `thinkingConfig` to `{ includeThoughts: true }`.
+
+No change to where the text lands. The thought parts already become `thinkingBlocks`, and Task 1's `withReasoningText` copies their text into `reasoning`.
+
+- [ ] **Step 5: Run the tests and see them pass**
+
+Run: `cd packages/smoltalk && npx vitest run lib/clients/anthropic.test.ts lib/clients/google.buildRequest.test.ts`
+Expected: PASS
+
+- [ ] **Step 6: Typecheck and commit**
+
+Run: `pnpm typecheck`
+Expected: no errors.
+
+Commit subject: "reasoningSummary: summarized thinking on Anthropic, thought summaries on Gemini".
+
+### Task 3: Live test and documentation
+
+**Files:**
+- Modify: `packages/smoltalk/lib/clients/openai-responses.live.test.ts`
+- Modify: `CLAUDE.md` and `AGENTS.md` (they are separate files with the same sections, so edit both the same way)
+- Modify: `packages/smoltalk/README.md`, where it lists `SmolConfig` options
+
+**Interfaces:**
+- Consumes: everything from Tasks 1 and 2.
+
+- [ ] **Step 1: Write the live test**, inside the existing `describe.runIf(haveKey)` pattern:
+
+```ts
+describe.runIf(haveKey)("OpenAI Responses - reasoning summary", () => {
+  it("returns a summary in reasoning", { timeout: 120_000 }, async () => {
+    const result = await text({
+      model: "gpt-5-mini",
+      provider: "openai-responses",
+      reasoningEffort: "high",
+      reasoningSummary: true,
+      messages: [userMessage("A farmer has 17 sheep and all but 9 run away. How many are left? Answer in one word.")],
+    });
+    expect(result.success).toBe(true);
+    if (!result.success) return;
+    expect(result.value.reasoning?.length ?? 0).toBeGreaterThan(0);
+  });
+});
+```
+
+The riddle and the high effort make the model think enough to produce a summary. At low effort on an easy prompt, the experiment got no summary.
+
+- [ ] **Step 2: Run it**
+
+Run: `cd packages/smoltalk && OPENAI_API_KEY=… npx vitest run lib/clients/openai-responses.live.test.ts -t "reasoning summary"`
+Expected: PASS. If OpenAI answers that the organization must be verified, stop and tell the owner. Do not change the test to pass.
+
+- [ ] **Step 3: Document it**
+
+In `CLAUDE.md` and `AGENTS.md`, add a "Reasoning summaries" subsection under "Reasoning sent back to the model". It should contain the provider table from this plan's Background, the decisions that the option never turns thinking on and that `PromptResult.reasoning` is filled from thinking blocks for every provider, the rule that `rawAttributes` still replaces the whole `reasoning` object, and the note that OpenAI may refuse the request from an organization it has not verified. In the README, add one line for `reasoningSummary` next to `reasoningEffort`.
+
+- [ ] **Step 4: Commit**
+
+Commit subject: "reasoningSummary: live test and docs".
+
+## After this plan: agency-lang
+
+These steps belong to a separate agency-lang plan, once a smoltalk release with this change exists:
+
+- Add `reasoningSummary` to the `llm()` options in `lib/stdlib/llm.ts` and to the type checker's option list in `lib/typeChecker/builtins.ts`. `toSmolConfig` already forwards unknown keys through `metadata`. Check that it reaches smoltalk.
+- In the agent, set `reasoningSummary: true` and print the first line of `data.result.reasoning` in the `onLLMCallEnd` callback in `lib/agents/agency-agent/lib/trace.agency`, next to the narration line.
+- GPT models default to Chat Completions, which cannot return a summary. Whether the agent should send GPT models through `openai-responses` is a separate decision for the owner.
