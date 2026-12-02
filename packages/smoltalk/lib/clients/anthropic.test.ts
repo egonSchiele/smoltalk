@@ -333,6 +333,33 @@ describe("SmolAnthropic.buildRequest thinking normalization", () => {
     });
     expect(thinking).toEqual({ type: "adaptive" });
   });
+
+  it("asks for summarized adaptive thinking when reasoningSummary is set", () => {
+    const { thinking } = build(clientFor("claude-opus-4-8"), {
+      messages: [userMessage("hi")],
+      reasoningEffort: "high",
+      reasoningSummary: true,
+    });
+    expect(thinking).toEqual({ type: "adaptive", display: "summarized" });
+  });
+
+  it("asks for summarized budget thinking when reasoningSummary is set", () => {
+    const { thinking } = build(clientFor("claude-haiku-4-5-20251001"), {
+      messages: [userMessage("hi")],
+      thinking: { enabled: true, budgetTokens: 8000 },
+      reasoningSummary: true,
+    });
+    expect(thinking).toEqual({ type: "enabled", budget_tokens: 8000, display: "summarized" });
+  });
+
+  // Guard: passes before and after reasoningSummary existed.
+  it("does not turn thinking on for reasoningSummary alone", () => {
+    const { thinking } = build(clientFor("claude-opus-4-8"), {
+      messages: [userMessage("hi")],
+      reasoningSummary: true,
+    });
+    expect(thinking).toBeUndefined();
+  });
 });
 
 describe("SmolAnthropic.buildRequest temperature", () => {

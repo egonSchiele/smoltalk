@@ -16,6 +16,22 @@ function build(model: string, config: any) {
   });
 }
 
+/** Like `build`, with the provider set, which the registry lookup behind
+ *  `reasoningSummary` needs. */
+function buildForGoogle(model: string, config: any) {
+  const client = new SmolGoogle({
+    model,
+    provider: "google",
+    apiKey: { google: "test-key" },
+    messages: [],
+  } as any);
+  return (client as any).buildRequest({
+    model,
+    messages: [userMessage("hi")],
+    ...config,
+  });
+}
+
 const addTool = {
   name: "add",
   description: "Adds two integers.",
@@ -104,6 +120,30 @@ describe("SmolGoogle.buildRequest — thinking config", () => {
   it("sets no thinkingConfig when neither thinking nor reasoningEffort is set", () => {
     const req = build("gemini-3-flash-preview", {});
     expect(req.config.thinkingConfig).toBeUndefined();
+  });
+
+  it("adds includeThoughts to the thinking config an effort builds", () => {
+    const without = buildForGoogle("gemini-3-flash-preview", { reasoningEffort: "high" });
+    const withSummary = buildForGoogle("gemini-3-flash-preview", {
+      reasoningEffort: "high",
+      reasoningSummary: true,
+    });
+    expect(withSummary.config.thinkingConfig).toEqual({
+      ...without.config.thinkingConfig,
+      includeThoughts: true,
+    });
+  });
+
+  it("requests thought summaries for reasoningSummary alone", () => {
+    const req = buildForGoogle("gemini-3-flash-preview", { reasoningSummary: true });
+    expect(req.config.thinkingConfig).toEqual({ includeThoughts: true });
+  });
+
+  // Guard: gemini-2.0-flash has no `reasoning` field in the registry.
+  it("leaves a model that does not think alone", () => {
+    const without = buildForGoogle("gemini-2.0-flash", {});
+    const withSummary = buildForGoogle("gemini-2.0-flash", { reasoningSummary: true });
+    expect(withSummary.config.thinkingConfig).toEqual(without.config.thinkingConfig);
   });
 });
 

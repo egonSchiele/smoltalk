@@ -174,10 +174,24 @@ type AnthropicRequestShape = {
 };
 
 /** Legacy thinking shape — `budget_tokens` (Haiku 4.5 and older models). */
-type BudgetThinking = { type: "enabled"; budget_tokens: number };
+type BudgetThinking = { type: "enabled"; budget_tokens: number; display?: "summarized" };
 /** Modern thinking shape — Opus 4.6/4.7/4.8, Sonnet 4.6. */
-type AdaptiveThinking = { type: "adaptive" };
+type AdaptiveThinking = { type: "adaptive"; display?: "summarized" };
 type ThinkingParam = BudgetThinking | AdaptiveThinking;
+
+/** `thinking` with its text asked for as a summary when the caller set
+ *  `reasoningSummary`. Opus 4.7 and the Claude 5 models default to
+ *  `display: "omitted"`, which returns thinking blocks with no text. No
+ *  thinking stays no thinking: a summary never turns thinking on. */
+function withSummarizedDisplay(
+  thinking: ThinkingParam | undefined,
+  reasoningSummary: boolean,
+): ThinkingParam | undefined {
+  if (thinking === undefined || !reasoningSummary) {
+    return thinking;
+  }
+  return { ...thinking, display: "summarized" };
+}
 /**
  * Anthropic's `output_config` — carries the adaptive-thinking effort level
  * and/or a native structured-output `format` (json_schema). Both are optional
@@ -391,7 +405,8 @@ export class SmolAnthropic extends BaseClient implements SmolClient {
     // Normalize the user's provider-agnostic thinking/effort config into the
     // shape this specific model accepts. Both `thinking.enabled` and
     // `reasoningEffort` are treated as a request to think.
-    const { thinking, outputConfig: effortConfig } = this.resolveThinking(config);
+    const { thinking: resolvedThinking, outputConfig: effortConfig } = this.resolveThinking(config);
+    const thinking = withSummarizedDisplay(resolvedThinking, config.reasoningSummary === true);
 
     // Provider-native structured output. Anthropic constrains the response to a
     // JSON schema via `output_config.format` (grammar-constrained decoding) —
