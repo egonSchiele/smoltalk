@@ -5,8 +5,9 @@ import {
   mergeReasoningDetails,
   replayableThinkingBlocks,
   responsesReasoningEntries,
+  withReasoningText,
 } from "./reasoning.js";
-import { ReasoningRecordSchema, type ReasoningRecord } from "../types.js";
+import { ReasoningRecordSchema, type PromptResult, type ReasoningRecord } from "../types.js";
 
 const rec: ReasoningRecord = {
   provider: "openrouter",
@@ -112,5 +113,35 @@ describe("responsesReasoningEntries", () => {
   it("pairs a reasoning item only with the item directly after it", () => {
     const output = [encrypted("rs_1"), { type: "web_search_call", id: "ws_1" }, encrypted("rs_2"), { type: "message" }];
     expect(responsesReasoningEntries(output)).toEqual([{ item: encrypted("rs_2"), followedBy: "message" }]);
+  });
+});
+
+describe("withReasoningText", () => {
+  const base = { output: null, toolCalls: [], model: "m" } as PromptResult;
+
+  it("joins the thinking blocks' text into reasoning", () => {
+    const result = withReasoningText({
+      ...base,
+      thinkingBlocks: [{ text: "first" }, { text: "second" }],
+    } as PromptResult);
+    expect(result.reasoning).toBe("first\n\nsecond");
+  });
+
+  it("keeps reasoning the provider already set", () => {
+    const result = withReasoningText({
+      ...base,
+      reasoning: "from the provider",
+      thinkingBlocks: [{ text: "block" }],
+    } as PromptResult);
+    expect(result.reasoning).toBe("from the provider");
+  });
+
+  it("leaves reasoning absent when no block has text", () => {
+    const result = withReasoningText({ ...base, thinkingBlocks: [{ text: "" }] } as PromptResult);
+    expect("reasoning" in result).toBe(false);
+  });
+
+  it("leaves reasoning absent when the reply has no thinking blocks", () => {
+    expect("reasoning" in withReasoningText(base)).toBe(false);
   });
 });

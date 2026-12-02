@@ -1,4 +1,4 @@
-import type { ReasoningRecord, ResponsesReasoningEntry, ThinkingBlock } from "../types.js";
+import type { PromptResult, ReasoningRecord, ResponsesReasoningEntry, ThinkingBlock } from "../types.js";
 
 /** The client a request is being built for. */
 export type ReplayTarget = {
@@ -143,10 +143,29 @@ export function responsesReasoningEntries(output: any[]): ResponsesReasoningEntr
 /** The summary text of every reasoning item in a Responses reply, for
  *  logs, whether or not the item can go back. */
 export function responsesReasoningText(output: any[]): string {
-  return output
+  const texts = output
     .filter((item) => item?.type === "reasoning")
     .flatMap((item) => (item.summary ?? []) as { text?: string }[])
-    .map((part) => part.text ?? "")
-    .filter((text) => text !== "")
-    .join("\n\n");
+    .map((part) => part.text ?? "");
+  return joinReasoningTexts(texts);
+}
+
+/** Pieces of reasoning text as one string for logs: empty pieces dropped,
+ *  the rest separated by a blank line. */
+export function joinReasoningTexts(texts: string[]): string {
+  return texts.filter((text) => text !== "").join("\n\n");
+}
+
+/** `result` with `reasoning` filled from its thinking blocks, so a caller
+ *  reads one field whichever provider replied. A provider that set
+ *  `reasoning` itself keeps it. */
+export function withReasoningText(result: PromptResult): PromptResult {
+  if (result.reasoning !== undefined) {
+    return result;
+  }
+  const text = joinReasoningTexts((result.thinkingBlocks ?? []).map((block) => block.text));
+  if (text === "") {
+    return result;
+  }
+  return { ...result, reasoning: text };
 }

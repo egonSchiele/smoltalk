@@ -155,6 +155,11 @@ export type SmolConfig = {
   /** Provider-agnostic reasoning effort level. */
   reasoningEffort?: "low" | "medium" | "high";
 
+  /** Ask the provider for a summary of the model's reasoning, returned in
+   *  `PromptResult.reasoning`. Ignored by providers that cannot return one.
+   *  Never turns thinking on. */
+  reasoningSummary?: boolean;
+
   /** Send each assistant message's reasoning record back to the model that
    *  produced it. Defaults to true. False never removes Anthropic or Google
    *  thinking blocks, which those providers require during tool use. */

@@ -23,7 +23,7 @@ import {
   type OpenAILogprob,
 } from "./logprobs.js";
 import { sanitizeAttributes } from "../util/util.js";
-import { isTextModel, ModelName, resolveModelForProvider } from "../models.js";
+import { ModelName } from "../models.js";
 import { CostEstimate, TokenUsage, HostedToolResult, WebSearchSource, WebSearchCitation } from "../types.js";
 import { WEB_SEARCH, webSearchResult, applyHostedToolCost } from "../util/hostedTools.js";
 import type {
@@ -40,6 +40,31 @@ import {
 import { extractHttpErrorFields } from "../util/httpError.js";
 
 export type SmolOpenAiResponsesConfig = SmolConfig;
+
+/** The Responses API's `reasoning` request field. */
+export type ResponsesReasoningParam = {
+  effort?: "low" | "medium" | "high";
+  summary?: "auto";
+};
+
+/** The `reasoning` field for a request: the effort, a summary request, or
+ *  both. Undefined when neither is asked for, so the request has no field. */
+export function responsesReasoningParam(
+  effort: SmolConfig["reasoningEffort"],
+  summary: boolean,
+): ResponsesReasoningParam | undefined {
+  const param: ResponsesReasoningParam = {};
+  if (effort !== undefined) {
+    param.effort = effort;
+  }
+  if (summary) {
+    param.summary = "auto";
+  }
+  if (Object.keys(param).length === 0) {
+    return undefined;
+  }
+  return param;
+}
 
 export function openaiResponsesWebSearchEntries(hostedTools?: string[]): any[] {
   if (hostedTools && hostedTools.includes(WEB_SEARCH)) {
@@ -198,8 +223,12 @@ export class SmolOpenAiResponses extends BaseClient implements SmolClient {
       };
     }
 
-    if (config.reasoningEffort) {
-      request.reasoning = { effort: config.reasoningEffort };
+    const reasoning = responsesReasoningParam(
+      config.reasoningEffort,
+      config.reasoningSummary === true && this.isReasoningModel(config),
+    );
+    if (reasoning !== undefined) {
+      request.reasoning = reasoning;
     }
 
     if (config.logprobs !== undefined) {
@@ -229,12 +258,7 @@ export class SmolOpenAiResponses extends BaseClient implements SmolClient {
     if (target === undefined || !target.replayRecords) {
       return false;
     }
-    const entry = resolveModelForProvider(
-      target.provider,
-      target.model,
-      config.modelData ?? this.config.modelData,
-    );
-    return entry !== undefined && isTextModel(entry) && entry.reasoning !== undefined;
+    return this.isReasoningModel(config);
   }
 
   /** Put a reply's reasoning items on its result: the summary text for
