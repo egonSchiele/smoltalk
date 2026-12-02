@@ -96,6 +96,43 @@ const result = await textSync("Solve this step by step", {
 // result.thinkingBlocks → [{ text: "Let me think...", signature: "WaUj..." }]
 ```
 
+### Reasoning summaries
+
+`reasoningSummary: true` on `SmolConfig` asks the provider for a summary of
+the model's reasoning. A caller can show it as a status line, because it
+arrives in the same reply as the tool calls. Each client asks in its own
+way:
+
+| Provider | What the request gets |
+|---|---|
+| `openai-responses` | `reasoning: { effort, summary: "auto" }`, keeping any effort |
+| `anthropic` | `display: "summarized"` on the thinking param |
+| `google` | `includeThoughts: true` on `thinkingConfig` |
+| `openai` (Chat Completions) and the rest | Nothing. Chat Completions cannot return reasoning text. |
+
+The rules:
+
+- **It never turns thinking on.** On Anthropic, `display` is added only when
+  `thinking` or `reasoningEffort` already turned thinking on.
+- **It applies only to a model the registry marks as reasoning**, on
+  `openai-responses` and `google`. OpenAI refuses `reasoning` settings on a
+  model that does not reason. `BaseClient.isReasoningModel` makes the check.
+  It reads only the registry, so `replayReasoning: false` does not turn
+  summaries off. A client built with no provider never gets a summary.
+- **Anthropic's newer models need it.** Opus 4.7 and the Claude 5 models
+  default to `display: "omitted"`, which returns thinking blocks with empty
+  text. Opus 4.6, Sonnet 4.6, and older models default to `"summarized"`.
+- **`PromptResult.reasoning` holds the text for every provider**, whether or
+  not the option is set. `finishResult` in `BaseClient` fills it from the
+  thinking blocks when the provider did not set it, on both the sync and the
+  stream path.
+- **`rawAttributes` still wins.** `rawAttributes: { reasoning: … }` replaces
+  the whole `reasoning` object, effort included.
+- **A summary is not guaranteed.** OpenAI sometimes sends an empty one, more
+  often when the model thinks only briefly. OpenAI may also refuse the
+  request from an organization it has not verified. The option is off by
+  default for that reason.
+
 ## Logprobs
 
 `logprobs: { top? }` on `SmolConfig` asks for each generated token's log

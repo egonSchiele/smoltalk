@@ -8,6 +8,7 @@ import { z } from "zod";
 import { text } from "../functions.js";
 import { assistantMessage, toolMessage, userMessage } from "../classes/message/index.js";
 import { liveProviderSuite } from "./liveTestHelpers.js";
+import { joinReasoningTexts } from "../util/reasoning.js";
 
 liveProviderSuite({
   name: "OpenAI Responses",
@@ -70,5 +71,32 @@ describe.runIf(haveKey)("OpenAI Responses - reasoning sent back", () => {
       ],
     });
     expect(second.success).toBe(true);
+  });
+});
+
+// OpenAI does not always send a summary when asked. For this exact request
+// it sent an empty one in 2 of 8 tries (checked 2026-12-02), and gpt-5-mini
+// sent none for a one-line riddle. So the test checks what holds every
+// time: OpenAI accepts the request, and whatever summary text it sends ends
+// up in `reasoning`. The unit tests check that the request asks for one.
+describe.runIf(haveKey)("OpenAI Responses - reasoning summary", () => {
+  it("accepts the request and passes the summary through", { timeout: 120_000 }, async () => {
+    const result = await text({
+      model: "gpt-5.5",
+      provider: "openai-responses",
+      reasoningEffort: "high",
+      reasoningSummary: true,
+      messages: [
+        userMessage(
+          "Three friends split a bill. Ana pays twice what Ben pays, and Cal pays $6 more than Ben. " +
+            "The bill is $46. How much does each pay? Answer with the three amounts only.",
+        ),
+      ],
+    });
+    expect(result.success).toBe(true);
+    if (!result.success) return;
+    const items = result.value.reasoningRecord?.responsesItems ?? [];
+    const sent = items.flatMap((entry: any) => entry.item.summary ?? []).map((part: any) => part.text ?? "");
+    expect(result.value.reasoning ?? "").toBe(joinReasoningTexts(sent));
   });
 });
