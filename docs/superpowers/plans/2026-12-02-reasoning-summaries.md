@@ -66,7 +66,10 @@ We tried this in agency-lang on 2026-12-02 with no smoltalk change, by passing `
 
 **Interfaces:**
 - Produces: `SmolConfig.reasoningSummary?: boolean`, with the doc comment "Ask the provider for a summary of the model's reasoning, returned in `PromptResult.reasoning`. Ignored by providers that cannot return one. Never turns thinking on."
-- Produces: `withReasoningText(result: PromptResult): PromptResult` in `util/reasoning.ts`. When `result.reasoning` is absent and `result.thinkingBlocks` has blocks with text, it returns a copy with `reasoning` set to those texts joined by `"\n\n"`, the same separator `responsesReasoningText` uses. Otherwise it returns `result` unchanged.
+- Produces: `joinReasoningTexts(texts: string[]): string` in `util/reasoning.ts`. It drops empty texts and joins the rest with `"\n\n"`. `responsesReasoningText` already does exactly this inline, so change it to call the new function. The separator then lives in one place.
+- Produces: `withReasoningText(result: PromptResult): PromptResult` in `util/reasoning.ts`. When `result.reasoning` is absent and `joinReasoningTexts` of the thinking blocks' texts is not empty, it returns a copy with `reasoning` set to that text. Otherwise it returns `result` unchanged.
+- Produces: `responsesReasoningParam(effort: SmolConfig["reasoningEffort"], summary: boolean): ResponsesReasoningParam | undefined` in `openaiResponses.ts`, with `type ResponsesReasoningParam = { effort?: "low" | "medium" | "high"; summary?: "auto" }`. It returns `undefined` when neither field is set.
+- Produces: a private `finishResult(result: PromptResult, config: SmolConfig): PromptResult` on `BaseClient`, which repairs the tool calls and applies `withReasoningText`. Both `textSync` and `repairChunk` call it, so every finished reply goes through one function.
 
 - [ ] **Step 1: Write the failing request tests** in `openaiResponses.reasoning.test.ts`, in a new `describe("SmolOpenAiResponses reasoning summaries")`, using the file's `build` helper:
 
@@ -134,9 +137,9 @@ Expected: the five request tests and the three helper tests fail. The tests that
 
 - [ ] **Step 4: Implement**
 
-Add `reasoningSummary` to `SmolConfig`. In `buildRequest`, build `request.reasoning` from both settings. Send `effort` when `reasoningEffort` is set. Send `summary: "auto"` when `reasoningSummary` is true and the model is a reasoning model. For that check, factor the registry lookup out of `asksForEncryptedReasoning` into a private `isReasoningModel(config)`, and have both callers use it. Leave `request.reasoning` unset when neither applies. `rawAttributes` is still applied last.
+Add `reasoningSummary` to `SmolConfig`. In `buildRequest`, replace the `if (config.reasoningEffort)` block with one call: `request.reasoning = responsesReasoningParam(config.reasoningEffort, config.reasoningSummary === true && this.isReasoningModel(config))`. For `isReasoningModel(config)`, factor the registry lookup out of `asksForEncryptedReasoning` into a private method, and have both use it. `rawAttributes` is still applied last.
 
-Write `withReasoningText` in `util/reasoning.ts`. In `BaseClient`, apply it to the final result in `textSync`, next to `repairToolCalls`, and to the `done` chunk's result in `repairChunk`.
+Write `joinReasoningTexts` and `withReasoningText` in `util/reasoning.ts`, and change `responsesReasoningText` to call `joinReasoningTexts`. In `BaseClient`, add `finishResult` and replace the two inline `repairToolCalls` spreads in `textSync` and `repairChunk` with calls to it.
 
 - [ ] **Step 5: Run the tests and see them pass**
 
@@ -217,7 +220,9 @@ Expected: the five new tests fail. The existing tests pass.
 
 - [ ] **Step 4: Implement**
 
-In `resolveThinking`, add `display: "summarized"` to whichever thinking shape it returns when `config.reasoningSummary` is true. Change nothing when it returns no thinking. In Google's `buildRequest`, when `config.reasoningSummary` is true, set `includeThoughts: true` on the `thinkingConfig` the existing branches build. When no branch built one, set `thinkingConfig` to `{ includeThoughts: true }`.
+In Anthropic, leave the two return paths of `resolveThinking` as they are. Add `display: "summarized"` in one place, after the shape is chosen: in the code that calls `resolveThinking`, when `config.reasoningSummary` is true and `thinking` is defined, use `{ ...thinking, display: "summarized" }`. Do not add `display` to each branch.
+
+In Google's `buildRequest`, leave the three existing `thinkingConfig` branches as they are. Add one step after them: when `config.reasoningSummary` is true, set `genConfig.thinkingConfig = { ...genConfig.thinkingConfig, includeThoughts: true }`. That one line covers both "a branch built a config" and "no branch did".
 
 No change to where the text lands. The thought parts already become `thinkingBlocks`, and Task 1's `withReasoningText` copies their text into `reasoning`.
 
