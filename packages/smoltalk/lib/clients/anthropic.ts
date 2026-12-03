@@ -36,6 +36,7 @@ import {
 } from "../smolError.js";
 import { extractHttpErrorFields } from "../util/httpError.js";
 import { BaseClient } from "./baseClient.js";
+import { anthropicContentRecord } from "../util/anthropicReplay.js";
 import { ModelName, TextModelName, getModel, isTextModel } from "../models.js";
 import { Model } from "../model.js";
 
@@ -620,6 +621,10 @@ export class SmolAnthropic extends BaseClient implements SmolClient {
     }
     if (hostedToolResults.length > 0) {
       result.hostedToolResults = hostedToolResults;
+    }
+    const reasoningRecord = anthropicContentRecord(response.content, this.replayTarget(config));
+    if (reasoningRecord !== undefined) {
+      result.reasoningRecord = reasoningRecord;
     }
     return success(result);
   }

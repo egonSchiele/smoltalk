@@ -12,6 +12,7 @@ import {
 } from "../classes/message/index.js";
 import { z } from "zod";
 import { getLogger } from "../util/logger.js";
+import { anthropicResponse, webSearchReplyContent } from "../util/anthropicReplayFixtures.js";
 
 describe("applyCacheBreakpoints with image content", () => {
   it("marks the last block of a user message ending in an image", () => {
@@ -549,5 +550,45 @@ describe("thinking blocks and their provider", () => {
     };
     const res = await (client as any)._textSync({ model: "claude-sonnet-4-6", messages: [userMessage("hi")] });
     expect(res.value.thinkingBlocks[0].provider).toBe("anthropic-vertex");
+  });
+});
+
+describe("replies the rebuild would reorder", () => {
+  async function replyTo(content: any[]) {
+    const client = new SmolAnthropic({
+      model: "claude-opus-5-5",
+      provider: "anthropic",
+      apiKey: { anthropic: "test-key" },
+      messages: [],
+    } as any);
+    (client as any).client = {
+      messages: { create: async () => anthropicResponse(content) },
+    };
+    const res = await (client as any)._textSync({
+      model: "claude-opus-5-5",
+      messages: [userMessage("find robotics programs")],
+    });
+    return res.value;
+  }
+
+  it("keeps the content of a reply with thinking around a web search", async () => {
+    const content = webSearchReplyContent();
+    const result = await replyTo(content);
+    expect(result.reasoningRecord.format).toBe("anthropicContent");
+    expect(result.reasoningRecord.anthropicContent).toEqual(content);
+    expect(result.thinkingBlocks).toHaveLength(2);
+  });
+
+  it("keeps no content for thinking followed by a tool call", async () => {
+    const result = await replyTo([
+      { type: "thinking", thinking: "t", signature: "sig" },
+      { type: "tool_use", id: "toolu_1", name: "lookup", input: {} },
+    ]);
+    expect(result.reasoningRecord).toBeUndefined();
+  });
+
+  it("keeps no content for a web search with no thinking", async () => {
+    const result = await replyTo(webSearchReplyContent().filter((b) => b.type !== "thinking"));
+    expect(result.reasoningRecord).toBeUndefined();
   });
 });
