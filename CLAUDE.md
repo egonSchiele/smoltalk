@@ -102,12 +102,29 @@ A record goes back in the field it came in:
 | OpenRouter `reasoning` with no details | `reasoning` | `reasoning: text` |
 | A compatible server's `reasoning_content` (vLLM, DeepSeek, Kimi) | `reasoning_content` | `reasoning_content: text` |
 | Responses API `reasoning` output items | `responsesItems` | each item, just before the item it led to |
+| Anthropic replies with thinking mixed with hosted tool blocks, or redacted thinking | `anthropicContent` | the reply's content list, unchanged (tool_use blocks the message no longer has are dropped) |
 
 The record keeps the text only when no details or items came, so the
 reasoning is stored once. OpenRouter streams `reasoning_details` in pieces
 that share an `index`; `mergeReasoningDetails` joins them into one entry per
 index and type, so a signature stays with the text it signs, and a summary
 and an encrypted entry at the same index stay apart.
+
+**Anthropic replies the rebuild gets wrong.** An Anthropic reply goes back
+rebuilt from its thinking blocks, text and tool calls, in that order. The API
+refuses that for a reply with thinking around a hosted web search (or with
+redacted thinking): the latest assistant message's thinking must come back
+as it went out. Such a reply keeps its whole content list in an
+`anthropicContent` record (`lib/util/anthropicReplay.ts`), next to its
+`thinkingBlocks`, which logs still read. Unlike other records, it matches
+by provider only and still goes back with `replayReasoning: false`, as
+thinking blocks do. It goes back for every message that has it, not only
+the latest: the API refuses the rebuilt form of an older one too, and it
+takes the hosted blocks in a request that has no web search tool (both
+checked 2026-12-02). The list holds each search result's
+`encrypted_content`, so a reply with several searches can add tens of KB to
+a saved message, and those tokens are sent again on every later turn. A client with no provider makes no record. A message whose
+text was changed, or that has a tool call the reply did not make, is rebuilt.
 
 **The rule.** A client builds a `ReplayTarget` (the provider and model it
 was built for, which are what the request is sent to, and whether records

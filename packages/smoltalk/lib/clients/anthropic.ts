@@ -36,6 +36,12 @@ import {
 } from "../smolError.js";
 import { extractHttpErrorFields } from "../util/httpError.js";
 import { BaseClient } from "./baseClient.js";
+import {
+  addStreamEvent,
+  anthropicContentRecord,
+  finishedBlocks,
+  type StreamedBlocks,
+} from "../util/anthropicReplay.js";
 import { ModelName, TextModelName, getModel, isTextModel } from "../models.js";
 import { Model } from "../model.js";
 
@@ -621,6 +627,10 @@ export class SmolAnthropic extends BaseClient implements SmolClient {
     if (hostedToolResults.length > 0) {
       result.hostedToolResults = hostedToolResults;
     }
+    const reasoningRecord = anthropicContentRecord(response.content, this.replayTarget(config));
+    if (reasoningRecord !== undefined) {
+      result.reasoningRecord = reasoningRecord;
+    }
     return success(result);
   }
 
@@ -697,8 +707,12 @@ export class SmolAnthropic extends BaseClient implements SmolClient {
     let cacheCreationTokens = 0;
     let outputTokens = 0;
     let rawStopReason: string | undefined;
+    // Every block as the API sent it, for the record a reply keeps when the
+    // rebuild would reorder it.
+    const streamedBlocks: StreamedBlocks = {};
 
     for await (const event of stream as any) {
+      addStreamEvent(streamedBlocks, event);
       if (event.type === "message_start") {
         const u = event.message.usage;
         inputTokens = u.input_tokens;
@@ -889,6 +903,13 @@ export class SmolAnthropic extends BaseClient implements SmolClient {
     };
     if (rawStopReason) {
       result.rawStopReason = rawStopReason;
+    }
+    const finished = finishedBlocks(streamedBlocks);
+    if (finished !== undefined) {
+      const reasoningRecord = anthropicContentRecord(finished, this.replayTarget(config));
+      if (reasoningRecord !== undefined) {
+        result.reasoningRecord = reasoningRecord;
+      }
     }
 
     yield { type: "done", result };

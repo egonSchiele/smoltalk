@@ -3,12 +3,17 @@
  * Runs only with ANTHROPIC_API_KEY set, via `pnpm test:live`.
  */
 import { describe, it, expect } from "vitest";
+import { z } from "zod";
 import { liveProviderSuite } from "./liveTestHelpers.js";
-import { text } from "../functions.js";
+import { text, textStream } from "../functions.js";
 import {
   SystemMessage,
+  assistantMessage,
+  toolMessage,
   userMessage,
+  type Message,
 } from "../classes/message/index.js";
+import type { PromptResult, SmolConfig } from "../types.js";
 
 liveProviderSuite({
   name: "Anthropic",
@@ -84,6 +89,88 @@ describe.runIf(haveKey).concurrent("Anthropic - reasoning summary", () => {
         throw new Error(result.error);
       }
       expect(result.value.reasoning?.length ?? 0).toBeGreaterThan(0);
+    });
+  }
+});
+
+// A reply with thinking around a hosted web search must go back exactly as
+// it came, or the API refuses the next request in the tool loop ("thinking
+// or redacted_thinking blocks in the latest assistant message cannot be
+// modified"). The model picks the order of its blocks, so each run skips,
+// saying so, when the first reply has no kept content and tool call.
+describe.runIf(haveKey)("Anthropic - hosted web search with thinking goes back", () => {
+  const model = "claude-opus-5-5";
+  const lookup = {
+    name: "lookup",
+    description: "Read a web page.",
+    schema: z.object({ url: z.string() }),
+  };
+  const opening: Message[] = [
+    new SystemMessage(
+      "Search the web, think about the results after each search, then call lookup " +
+        "with the URL of the best page. Do not answer before calling lookup.",
+    ),
+    userMessage("Which universities in Minnesota offer a master's degree in robotics?"),
+  ];
+
+  /** One request, through `textSync` or `textStream`. */
+  async function ask(streamed: boolean, config: Partial<SmolConfig>): Promise<PromptResult> {
+    const full = {
+      model,
+      reasoningEffort: "high",
+      hostedTools: ["web_search"],
+      tools: [lookup],
+      maxTokens: 16000,
+      ...config,
+    } as SmolConfig;
+    if (!streamed) {
+      const result = await text(full);
+      if (!result.success) throw new Error(result.error);
+      return result.value;
+    }
+    for await (const chunk of textStream(full)) {
+      if (chunk.type === "done") return chunk.result;
+      if (chunk.type === "error" || chunk.type === "timeout") throw new Error(chunk.error);
+    }
+    throw new Error("the stream ended without a done chunk");
+  }
+
+  for (const streamed of [false, true]) {
+    const path = streamed ? "textStream" : "textSync";
+    it(`${path}: the reply goes back in every follow-up request`, { timeout: 600_000 }, async (context) => {
+      const first = await ask(streamed, { messages: opening });
+      const record = first.reasoningRecord;
+      const order = (record?.anthropicContent as { type: string }[] | undefined)?.map((block) => block.type);
+      console.log(`${path}: first reply's blocks: ${order?.join(", ") ?? "no kept content"}`);
+      if (record?.format !== "anthropicContent" || first.toolCalls.length === 0) {
+        context.skip(`${path}: the model's reply had no kept content and tool call, so nothing was checked`);
+      }
+
+      const reply = (toolCalls: PromptResult["toolCalls"]) =>
+        assistantMessage(first.output, { toolCalls, thinkingBlocks: first.thinkingBlocks, reasoning: record });
+      const answers = first.toolCalls.map((toolCall) =>
+        toolMessage("The page lists an M.S. in Robotics.", { tool_call_id: toolCall.id, name: toolCall.name }),
+      );
+      const afterTool = [...opening, reply(first.toolCalls), ...answers];
+
+      await ask(streamed, { messages: afterTool });
+      // A handoff's tool call removed from the message, as agency-lang does.
+      await ask(streamed, { messages: [...opening, reply([]), userMessage("Go on.")] });
+      // The same history sent to another Claude model.
+      await ask(streamed, { messages: afterTool, model: "claude-sonnet-5-5" });
+      // A request with no web search tool, as an agency-lang handoff to a
+      // plain agent sends.
+      await ask(streamed, { messages: afterTool, hostedTools: [] });
+      // A later turn, where the kept reply is no longer the latest. The API
+      // refuses the rebuilt form here too (checked 2026-12-02), so the list
+      // goes back for every message, not only the latest.
+      await ask(streamed, {
+        messages: [
+          ...afterTool,
+          assistantMessage("The University of Minnesota offers one."),
+          userMessage("Thanks. Which city is it in?"),
+        ],
+      });
     });
   }
 });
