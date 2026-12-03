@@ -643,6 +643,19 @@ describe("toAnthropicMessage with an anthropicContent record", () => {
     expect(keptMessage(content, { text }).toAnthropicMessage(target).content).toEqual(content);
   });
 
+  it("sends the list for a message agency-lang rebuilt from trimmed text after removing a handoff call", () => {
+    const content = webSearchReplyWithTextContent();
+    content.find((block) => block.type === "text").text += "\n";
+    // agency-lang's keepToolCalls: the trimmed text and the record, no tool
+    // calls and no thinking blocks.
+    const message = new AssistantMessage("The program page is at cse.umn.edu.", {
+      reasoning: anthropicContentRecord(content, target),
+    });
+    expect(message.toAnthropicMessage(target).content).toEqual(
+      content.filter((block) => block.type !== "tool_use"),
+    );
+  });
+
   it("sends the list after a round trip through JSON", () => {
     const restored = AssistantMessage.fromJSON(keptMessage(webSearchReplyContent()).toJSON());
     expect(restored.toAnthropicMessage(target).content).toEqual(webSearchReplyContent());

@@ -83,7 +83,9 @@ export function replayAnthropicContent({
     .filter((block) => block.type === "text")
     .map((block) => block.text)
     .join("");
-  if (keptText !== text) {
+  // Trimmed, because agency-lang rebuilds a message from its trimmed text
+  // when it removes a handoff's call.
+  if (keptText.trim() !== text.trim()) {
     return { fallback: "the message's text was changed after the reply" };
   }
   const blocks = structuredClone(kept).flatMap((block) => {
