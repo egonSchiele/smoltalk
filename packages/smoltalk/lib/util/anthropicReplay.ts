@@ -94,3 +94,58 @@ export function replayAnthropicContent({
   // The kept blocks are response blocks; the API takes them back as they are.
   return { blocks: blocks as ContentBlockParam[] };
 }
+
+/** One content block of a streamed reply as it fills: the block from its
+ *  start event, and the pieces of its `input` JSON so far. */
+type StreamedBlock = { block: Record<string, any>; inputJson: string };
+
+/** A streamed reply's content blocks by their index. */
+export type StreamedBlocks = Record<number, StreamedBlock>;
+
+/** Add one stream event to `blocks`. A block starts from a copy of its
+ *  start event's block; text, thinking, signatures, input JSON and
+ *  citations then fill it from its deltas. Blocks that arrive whole, such
+ *  as a web search result or redacted thinking, have no deltas. */
+export function addStreamEvent(blocks: StreamedBlocks, event: any): void {
+  if (event?.type === "content_block_start") {
+    blocks[event.index] = { block: structuredClone(event.content_block), inputJson: "" };
+    return;
+  }
+  if (event?.type !== "content_block_delta") return;
+  const streamed = blocks[event.index];
+  if (streamed === undefined) return;
+  const { block } = streamed;
+  const delta = event.delta;
+  if (delta.type === "text_delta") {
+    block.text = (block.text ?? "") + delta.text;
+  } else if (delta.type === "thinking_delta") {
+    block.thinking = (block.thinking ?? "") + delta.thinking;
+  } else if (delta.type === "signature_delta") {
+    block.signature = delta.signature;
+  } else if (delta.type === "input_json_delta") {
+    streamed.inputJson += delta.partial_json;
+  } else if (delta.type === "citations_delta") {
+    block.citations = [...(block.citations ?? []), delta.citation];
+  }
+}
+
+/** The blocks of a finished streamed reply, in index order, each `input`
+ *  parsed from the JSON that streamed in for it. */
+export function finishedBlocks(blocks: StreamedBlocks): { type: string }[] {
+  return Object.keys(blocks)
+    .map(Number)
+    .sort((a, b) => a - b)
+    .map((index) => {
+      const { block, inputJson } = blocks[index];
+      return inputJson === "" ? block : { ...block, input: parseInput(inputJson) };
+    }) as { type: string }[];
+}
+
+/** A block's streamed input, or {} for JSON that does not parse. */
+function parseInput(json: string): unknown {
+  try {
+    return JSON.parse(json);
+  } catch {
+    return {};
+  }
+}

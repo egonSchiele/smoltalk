@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { SmolAnthropic } from "./anthropic.js";
 import { userMessage } from "../classes/message/index.js";
 import type { StreamChunk } from "../types.js";
+import { webSearchReplyWithTextContent } from "../util/anthropicReplayFixtures.js";
 
 /** Build a fake Anthropic streaming response simulating one web search:
  *  the query streams in via input_json_delta (split across two deltas),
@@ -196,5 +197,87 @@ describe("SmolAnthropic._textStream web search", () => {
     expect(chunks.some((c) => c.type === "web_search")).toBe(false);
     const done = chunks.find((c) => c.type === "done") as any;
     expect(done.result.hostedToolResults).toBeUndefined();
+  });
+});
+
+/** `webSearchReplyWithTextContent()` as the stream events the API sends
+ *  for it: blocks start empty and fill from deltas, except the web search
+ *  result and the redacted thinking, which arrive whole. */
+async function* fakeThinkingWebSearchStream() {
+  yield { type: "message_start", message: { usage: { input_tokens: 10 } } };
+  const start = (index: number, content_block: any) => ({
+    type: "content_block_start",
+    index,
+    content_block,
+  });
+  const delta = (index: number, value: any) => ({ type: "content_block_delta", index, delta: value });
+  const stop = (index: number) => ({ type: "content_block_stop", index });
+  const [, , searchResult] = webSearchReplyWithTextContent();
+
+  yield start(0, { type: "thinking", thinking: "", signature: "" });
+  yield delta(0, { type: "signature_delta", signature: "sig-1" });
+  yield stop(0);
+  yield start(1, { type: "server_tool_use", id: "srvtoolu_1", name: "web_search", input: {} });
+  yield delta(1, { type: "input_json_delta", partial_json: '{"query":"UMN robotics' });
+  yield delta(1, { type: "input_json_delta", partial_json: ' masters"}' });
+  yield stop(1);
+  yield start(2, searchResult);
+  yield stop(2);
+  yield start(3, { type: "thinking", thinking: "", signature: "" });
+  yield delta(3, { type: "signature_delta", signature: "sig-2" });
+  yield stop(3);
+  yield start(4, { type: "text", text: "" });
+  yield delta(4, { type: "text_delta", text: "The program page is at cse.umn.edu." });
+  yield delta(4, {
+    type: "citations_delta",
+    citation: {
+      type: "web_search_result_location",
+      url: "https://cse.umn.edu/robotics",
+      title: "Robotics",
+      encrypted_index: "idx-1",
+      cited_text: "Robotics M.S.",
+    },
+  });
+  yield stop(4);
+  yield start(5, { type: "redacted_thinking", data: "redacted-1" });
+  yield stop(5);
+  yield start(6, { type: "tool_use", id: "toolu_1", name: "fetchMarkdown", input: {} });
+  yield delta(6, { type: "input_json_delta", partial_json: '{"baseUrl":"https://cse.umn.edu/robotics"}' });
+  yield stop(6);
+  yield {
+    type: "message_delta",
+    delta: { stop_reason: "tool_use" },
+    usage: { output_tokens: 5, server_tool_use: { web_search_requests: 1 } },
+  };
+}
+
+describe("SmolAnthropic._textStream keeps a reply the rebuild would reorder", () => {
+  async function doneResult(stream: () => AsyncGenerator<any>) {
+    const client = new SmolAnthropic({
+      model: "claude-opus-5-5",
+      provider: "anthropic",
+      apiKey: { anthropic: "test-key" },
+      messages: [],
+    } as any);
+    (client as any).client = { messages: { create: async () => stream() } };
+    let done: any;
+    for await (const chunk of client._textStream({
+      model: "claude-opus-5-5",
+      messages: [userMessage("find robotics programs")],
+    } as any)) {
+      if (chunk.type === "done") done = chunk.result;
+    }
+    return done;
+  }
+
+  it("keeps the same content _textSync keeps for the same reply", async () => {
+    const result = await doneResult(fakeThinkingWebSearchStream);
+    expect(result.reasoningRecord.format).toBe("anthropicContent");
+    expect(result.reasoningRecord.anthropicContent).toEqual(webSearchReplyWithTextContent());
+  });
+
+  it("keeps nothing for a web search with no thinking", async () => {
+    const result = await doneResult(fakeWebSearchStream);
+    expect(result.reasoningRecord).toBeUndefined();
   });
 });
