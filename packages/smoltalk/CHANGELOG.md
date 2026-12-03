@@ -1,5 +1,21 @@
 # Changelog
 
+## smoltalk 0.21.3 (2026-12-02)
+
+### Added
+
+- `reasoningSummary: true` on `SmolConfig` asks for a summary of the model's reasoning, on `openai-responses`, `anthropic`, and `google`. It never turns thinking on by itself, and is off by default because OpenAI does not always send a summary.
+- `PromptResult.reasoning` now holds the reasoning text for every provider, filled from the thinking blocks when the provider did not set it.
+- OpenRouter: requests to `anthropic/` models now get prompt-cache breakpoints, the same three the native Anthropic client sets. `caching: { enabled: false }` turns this off, and tokens written to the cache are reported as `cacheCreationInputTokens`.
+
+### Changed
+
+- Updated model data (2026-11-28): three new OpenRouter decision models, `liquid/d1` and `liquid/d1.1` removed, refreshed pricing, and corrected input limits.
+
+### Fixed
+
+- Anthropic: a reply with thinking around a hosted web search, or with redacted thinking, now goes back to the model unchanged instead of rebuilt, which the API refused. It is kept as an `anthropicContent` reasoning record.
+
 ## smoltalk 0.21.2 (2026-11-19)
 
 Updated models.
