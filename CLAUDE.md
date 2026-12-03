@@ -179,7 +179,9 @@ The rules:
   summaries off. A client built with no provider never gets a summary.
 - **Anthropic's newer models need it.** Opus 4.7 and every later model
   default to `display: "omitted"`, which returns thinking blocks with empty
-  text. Opus 4.6, Sonnet 4.6, and older models default to `"summarized"`.
+  text. Opus 4.6, Sonnet 4.6, and older models default to `"summarized"`,
+  and accept the field anyway. Live tests in `anthropic.live.test.ts` check
+  this on Haiku 4.5, Sonnet 4.6, Opus 4.7, and Opus 5.5.
 - **`PromptResult.reasoning` holds the text for every provider**, whether or
   not the option is set. `finishResult` in `BaseClient` fills it from the
   thinking blocks when the provider did not set it, on both the sync and the

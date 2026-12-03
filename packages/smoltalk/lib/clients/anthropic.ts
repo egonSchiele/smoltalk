@@ -428,7 +428,7 @@ export class SmolAnthropic extends BaseClient implements SmolClient {
     const thinking = withSummarizedDisplay(
       resolvedThinking,
       config.reasoningSummary === true,
-      alwaysThinks(this.getModel(), this.config.modelData),
+      alwaysThinks(this.getModel(), config.modelData ?? this.config.modelData),
     );
 
     // Provider-native structured output. Anthropic constrains the response to a
@@ -478,7 +478,7 @@ export class SmolAnthropic extends BaseClient implements SmolClient {
       return { thinking: undefined, outputConfig: undefined };
     }
 
-    if (thinkingStyleFor(this.getModel(), this.config.modelData) === "adaptive") {
+    if (thinkingStyleFor(this.getModel(), config.modelData ?? this.config.modelData) === "adaptive") {
       // `output_config.effort` controls depth; the budget is irrelevant here.
       return {
         thinking: { type: "adaptive" },

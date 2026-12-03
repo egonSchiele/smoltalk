@@ -369,6 +369,32 @@ describe("SmolAnthropic.buildRequest thinking normalization", () => {
     expect(thinking).toBeUndefined();
   });
 
+  // A model the registry does not know, described in the call's modelData,
+  // the same way the Google and OpenAI clients read it.
+  it("reads a call's modelData for a model that always thinks", () => {
+    const modelData = {
+      schemaVersion: 1,
+      generatedAt: "2026-12-02",
+      hostedTools: [],
+      models: [
+        {
+          type: "text",
+          modelName: "claude-new-always-thinks",
+          provider: "anthropic",
+          maxInputTokens: 200000,
+          maxOutputTokens: 64000,
+          reasoning: { thinkingStyle: "adaptive", canDisable: false },
+        },
+      ],
+    };
+    const { thinking } = build(clientFor("claude-new-always-thinks"), {
+      messages: [userMessage("hi")],
+      reasoningSummary: true,
+      modelData,
+    });
+    expect(thinking).toEqual({ type: "adaptive", display: "summarized" });
+  });
+
   // Guard: passes before and after reasoningSummary existed.
   it("does not turn thinking on for reasoningSummary alone", () => {
     const { thinking } = build(clientFor("claude-opus-4-8"), {
