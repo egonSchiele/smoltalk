@@ -137,7 +137,7 @@ describe.runIf(haveKey)("Anthropic - hosted web search with thinking goes back",
 
   for (const streamed of [false, true]) {
     const path = streamed ? "textStream" : "textSync";
-    it(`${path}: the reply goes back after a tool call, a removed tool call and a model switch`, { timeout: 600_000 }, async (context) => {
+    it(`${path}: the reply goes back in every follow-up request`, { timeout: 600_000 }, async (context) => {
       const first = await ask(streamed, { messages: opening });
       const record = first.reasoningRecord;
       const order = (record?.anthropicContent as { type: string }[] | undefined)?.map((block) => block.type);
@@ -158,6 +158,19 @@ describe.runIf(haveKey)("Anthropic - hosted web search with thinking goes back",
       await ask(streamed, { messages: [...opening, reply([]), userMessage("Go on.")] });
       // The same history sent to another Claude model.
       await ask(streamed, { messages: afterTool, model: "claude-sonnet-5-5" });
+      // A request with no web search tool, as an agency-lang handoff to a
+      // plain agent sends.
+      await ask(streamed, { messages: afterTool, hostedTools: [] });
+      // A later turn, where the kept reply is no longer the latest. The API
+      // refuses the rebuilt form here too (checked 2026-12-02), so the list
+      // goes back for every message, not only the latest.
+      await ask(streamed, {
+        messages: [
+          ...afterTool,
+          assistantMessage("The University of Minnesota offers one."),
+          userMessage("Thanks. Which city is it in?"),
+        ],
+      });
     });
   }
 });

@@ -118,9 +118,12 @@ as it went out. Such a reply keeps its whole content list in an
 `anthropicContent` record (`lib/util/anthropicReplay.ts`), next to its
 `thinkingBlocks`, which logs still read. Unlike other records, it matches
 by provider only and still goes back with `replayReasoning: false`, as
-thinking blocks do. The list holds each search result's
+thinking blocks do. It goes back for every message that has it, not only
+the latest: the API refuses the rebuilt form of an older one too, and it
+takes the hosted blocks in a request that has no web search tool (both
+checked 2026-12-02). The list holds each search result's
 `encrypted_content`, so a reply with several searches can add tens of KB to
-a saved message. A client with no provider makes no record. A message whose
+a saved message, and those tokens are sent again on every later turn. A client with no provider makes no record. A message whose
 text was changed, or that has a tool call the reply did not make, is rebuilt.
 
 **The rule.** A client builds a `ReplayTarget` (the provider and model it

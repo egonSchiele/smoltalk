@@ -364,9 +364,8 @@ export class AssistantMessage extends BaseMessage implements MessageClass {
    *  for none. */
   private joinedText(): string {
     if (this._content === null || this._content === undefined) return "";
-    return typeof this._content === "string"
-      ? this._content
-      : this._content.map((p) => p.text).join("");
+    if (typeof this._content === "string") return this._content;
+    return this._content.map((p) => p.text).join("");
   }
 
   /** The Anthropic reply this message kept, to send back unchanged, or

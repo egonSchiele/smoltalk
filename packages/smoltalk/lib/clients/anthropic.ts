@@ -904,12 +904,12 @@ export class SmolAnthropic extends BaseClient implements SmolClient {
     if (rawStopReason) {
       result.rawStopReason = rawStopReason;
     }
-    const reasoningRecord = anthropicContentRecord(
-      finishedBlocks(streamedBlocks),
-      this.replayTarget(config),
-    );
-    if (reasoningRecord !== undefined) {
-      result.reasoningRecord = reasoningRecord;
+    const finished = finishedBlocks(streamedBlocks);
+    if (finished !== undefined) {
+      const reasoningRecord = anthropicContentRecord(finished, this.replayTarget(config));
+      if (reasoningRecord !== undefined) {
+        result.reasoningRecord = reasoningRecord;
+      }
     }
 
     yield { type: "done", result };

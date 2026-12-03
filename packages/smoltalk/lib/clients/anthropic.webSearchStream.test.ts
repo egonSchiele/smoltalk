@@ -202,8 +202,9 @@ describe("SmolAnthropic._textStream web search", () => {
 
 /** `webSearchReplyWithTextContent()` as the stream events the API sends
  *  for it: blocks start empty and fill from deltas, except the web search
- *  result and the redacted thinking, which arrive whole. */
-async function* fakeThinkingWebSearchStream() {
+ *  result and the redacted thinking, which arrive whole. With
+ *  `cutSearchInput`, the web search's input JSON stops halfway. */
+async function* fakeThinkingWebSearchStream(cutSearchInput = false) {
   yield { type: "message_start", message: { usage: { input_tokens: 10 } } };
   const start = (index: number, content_block: any) => ({
     type: "content_block_start",
@@ -215,11 +216,15 @@ async function* fakeThinkingWebSearchStream() {
   const [, , searchResult] = webSearchReplyWithTextContent();
 
   yield start(0, { type: "thinking", thinking: "", signature: "" });
+  yield delta(0, { type: "thinking_delta", thinking: "Searching " });
+  yield delta(0, { type: "thinking_delta", thinking: "for programs." });
   yield delta(0, { type: "signature_delta", signature: "sig-1" });
   yield stop(0);
   yield start(1, { type: "server_tool_use", id: "srvtoolu_1", name: "web_search", input: {} });
   yield delta(1, { type: "input_json_delta", partial_json: '{"query":"UMN robotics' });
-  yield delta(1, { type: "input_json_delta", partial_json: ' masters"}' });
+  if (!cutSearchInput) {
+    yield delta(1, { type: "input_json_delta", partial_json: ' masters"}' });
+  }
   yield stop(1);
   yield start(2, searchResult);
   yield stop(2);
@@ -278,6 +283,11 @@ describe("SmolAnthropic._textStream keeps a reply the rebuild would reorder", ()
 
   it("keeps nothing for a web search with no thinking", async () => {
     const result = await doneResult(fakeWebSearchStream);
+    expect(result.reasoningRecord).toBeUndefined();
+  });
+
+  it("keeps nothing when a block's input JSON does not parse", async () => {
+    const result = await doneResult(() => fakeThinkingWebSearchStream(true));
     expect(result.reasoningRecord).toBeUndefined();
   });
 });

@@ -91,7 +91,8 @@ export function replayAnthropicContent({
   const blocks = structuredClone(kept).flatMap((block) => {
     if (block.type !== "tool_use") return [block];
     const toolCall = toolCalls.find((call) => call.id === block.id);
-    return toolCall === undefined ? [] : [{ ...block, input: toolCall.arguments }];
+    if (toolCall === undefined) return [];
+    return [{ ...block, input: toolCall.arguments }];
   });
   // The kept blocks are response blocks; the API takes them back as they are.
   return { blocks: blocks as ContentBlockParam[] };
@@ -132,22 +133,32 @@ export function addStreamEvent(blocks: StreamedBlocks, event: any): void {
 }
 
 /** The blocks of a finished streamed reply, in index order, each `input`
- *  parsed from the JSON that streamed in for it. */
-export function finishedBlocks(blocks: StreamedBlocks): { type: string }[] {
-  return Object.keys(blocks)
+ *  parsed from the JSON that streamed in for it. Undefined when a block's
+ *  JSON does not parse: such a block cannot go back as the API sent it,
+ *  so the reply keeps nothing and is rebuilt. */
+export function finishedBlocks(blocks: StreamedBlocks): { type: string }[] | undefined {
+  const finished: Record<string, any>[] = [];
+  const indexes = Object.keys(blocks)
     .map(Number)
-    .sort((a, b) => a - b)
-    .map((index) => {
-      const { block, inputJson } = blocks[index];
-      return inputJson === "" ? block : { ...block, input: parseInput(inputJson) };
-    }) as { type: string }[];
+    .sort((a, b) => a - b);
+  for (const index of indexes) {
+    const { block, inputJson } = blocks[index];
+    if (inputJson === "") {
+      finished.push(block);
+      continue;
+    }
+    const input = parseInput(inputJson);
+    if (input === undefined) return undefined;
+    finished.push({ ...block, input });
+  }
+  return finished as { type: string }[];
 }
 
-/** A block's streamed input, or {} for JSON that does not parse. */
+/** A block's streamed input, or undefined for JSON that does not parse. */
 function parseInput(json: string): unknown {
   try {
     return JSON.parse(json);
   } catch {
-    return {};
+    return undefined;
   }
 }

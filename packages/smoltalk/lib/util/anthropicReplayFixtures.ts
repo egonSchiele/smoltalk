@@ -6,7 +6,7 @@
  *  thinking again, then a client tool call. */
 export function webSearchReplyContent(): any[] {
   return [
-    { type: "thinking", thinking: "", signature: "sig-1" },
+    { type: "thinking", thinking: "Searching for programs.", signature: "sig-1" },
     {
       type: "server_tool_use",
       id: "srvtoolu_1",
