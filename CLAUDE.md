@@ -151,6 +151,49 @@ Not covered: Ollama and llama-cpp, whose clients do not extend `SmolOpenAi`,
 and DeepSeek's rule that every earlier assistant message carry a
 `reasoning_content`.
 
+### Reasoning summaries
+
+`reasoningSummary: true` on `SmolConfig` asks the provider for a summary of
+the model's reasoning. A caller can show it as a status line, because it
+arrives in the same reply as the tool calls. Each client asks in its own
+way:
+
+| Provider | What the request gets |
+|---|---|
+| `openai-responses` | `reasoning: { effort, summary: "auto" }`, keeping any effort |
+| `anthropic` | `display: "summarized"` on the thinking param |
+| `google` | `includeThoughts: true` on `thinkingConfig` |
+| `openai` (Chat Completions) and the rest | Nothing. Chat Completions cannot return reasoning text. |
+
+The rules:
+
+- **It never turns thinking on.** On Anthropic, `display` is added when
+  `thinking` or `reasoningEffort` already turned thinking on. A model the
+  registry marks `canDisable: false`, such as Opus 5.5, thinks on every
+  request, so it gets `{ type: "adaptive", display: "summarized" }` from the
+  option alone.
+- **It applies only to a model the registry marks as reasoning**, on
+  `openai-responses` and `google`. OpenAI refuses `reasoning` settings on a
+  model that does not reason. `BaseClient.isReasoningModel` makes the check.
+  It reads only the registry, so `replayReasoning: false` does not turn
+  summaries off. A client built with no provider never gets a summary.
+- **Anthropic's newer models need it.** Opus 4.7 and every later model
+  default to `display: "omitted"`, which returns thinking blocks with empty
+  text. Opus 4.6, Sonnet 4.6, and older models default to `"summarized"`,
+  and accept the field anyway. Live tests in `anthropic.live.test.ts` check
+  this on Haiku 4.5, Sonnet 4.6, Opus 4.7, and Opus 5.5.
+- **`PromptResult.reasoning` holds the text for every provider**, whether or
+  not the option is set. `finishResult` in `BaseClient` fills it from the
+  thinking blocks when the provider did not set it, on both the sync and the
+  stream path.
+- **`rawAttributes` still wins.** `rawAttributes: { reasoning: … }` replaces
+  the whole `reasoning` object, effort included.
+- **A summary is not guaranteed.** OpenAI sometimes sends an empty one, more
+  often when the model thinks only briefly: 2 of 8 tries for the same
+  request in the live test, and every try for `gpt-5-mini` on a one-line
+  riddle. OpenAI may also refuse the request from an organization it has not
+  verified. The option is off by default for that reason.
+
 ## Tools plus a response format
 
 Google rejects a request with both function calling and a JSON schema, and a

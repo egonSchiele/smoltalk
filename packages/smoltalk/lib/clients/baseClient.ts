@@ -25,11 +25,16 @@ import {
   neededInputModalities,
   MODALITIES_REQUIRING_DECLARATION,
 } from "../util/modalities.js";
-import { modelAcceptsTemperature, modelSupportsInputModality } from "../models.js";
+import {
+  isTextModel,
+  modelAcceptsTemperature,
+  modelSupportsInputModality,
+  resolveModelForProvider,
+} from "../models.js";
 import { resolveProvider } from "../util/provider.js";
 import { isUnconstrainedSchema } from "../util/jsonSchema.js";
 import { z } from "zod";
-import type { ReplayTarget } from "../util/reasoning.js";
+import { withReasoningText, type ReplayTarget } from "../util/reasoning.js";
 
 const DEFAULT_NUM_RETRIES = 2;
 
@@ -84,6 +89,23 @@ export class BaseClient implements SmolClient {
       model: this.config.model,
       replayRecords: (config.replayReasoning ?? this.config.replayReasoning) !== false,
     };
+  }
+
+  /** True when the registry marks this client's model as one that reasons,
+   *  looked up under this client's provider. False when the provider is not
+   *  known. Reads only the registry: `replayReasoning` is not about whether
+   *  the model reasons. */
+  protected isReasoningModel(config: SmolConfig): boolean {
+    const provider = this.config.provider;
+    if (provider === undefined) {
+      return false;
+    }
+    const entry = resolveModelForProvider(
+      provider,
+      this.config.model,
+      config.modelData ?? this.config.modelData,
+    );
+    return entry !== undefined && isTextModel(entry) && entry.reasoning !== undefined;
   }
 
 
@@ -281,10 +303,7 @@ export class BaseClient implements SmolClient {
       if (!result.success) {
         return result;
       }
-      return success({
-        ...result.value,
-        toolCalls: this.repairToolCalls(result.value.toolCalls, newSmolConfig),
-      });
+      return success(this.finishResult(result.value, newSmolConfig));
     } catch (err) {
       if (this.isAbortError(err)) {
         this.statelogClient?.debug("Request aborted or timed out", {
@@ -334,21 +353,24 @@ export class BaseClient implements SmolClient {
     });
   }
 
-  /** A stream chunk with its tool calls repaired, the same as textSync's. */
+  /** A stream chunk finished the same way as textSync's result. */
   private repairChunk(chunk: StreamChunk, config: SmolConfig): StreamChunk {
     if (chunk.type === "tool_call") {
       return { ...chunk, toolCall: this.repairToolCalls([chunk.toolCall], config)[0] };
     }
     if (chunk.type === "done") {
-      return {
-        ...chunk,
-        result: {
-          ...chunk.result,
-          toolCalls: this.repairToolCalls(chunk.result.toolCalls, config),
-        },
-      };
+      return { ...chunk, result: this.finishResult(chunk.result, config) };
     }
     return chunk;
+  }
+
+  /** What every finished reply goes through, streamed or not: its tool
+   *  calls repaired and its reasoning text filled in. */
+  private finishResult(result: PromptResult, config: SmolConfig): PromptResult {
+    return withReasoningText({
+      ...result,
+      toolCalls: this.repairToolCalls(result.toolCalls, config),
+    });
   }
 
   checkForToolLoops(promptConfig: SmolConfig): {

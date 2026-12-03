@@ -508,3 +508,31 @@ describe("stringified tool arguments", () => {
     expect(result.value.toolCalls[0]).toBe(other);
   });
 });
+
+describe("reasoning from thinking blocks", () => {
+  const thinkingReply: Result<PromptResult> = {
+    success: true,
+    value: { output: "hi", toolCalls: [], model: "gpt-4o", thinkingBlocks: [{ text: "thinking" }] },
+  };
+
+  it("textSync fills reasoning from thinking blocks", async () => {
+    const result = await new SpyClient([thinkingReply]).textSync({
+      model: "gpt-4o",
+      messages: [userMessage("hi")],
+    });
+    expect(result.success && result.value.reasoning).toBe("thinking");
+  });
+
+  it("textStream's done chunk fills reasoning from thinking blocks", async () => {
+    const chunks: StreamChunk[] = [];
+    const stream = new SpyClient([thinkingReply]).textStream({
+      model: "gpt-4o",
+      messages: [userMessage("hi")],
+    });
+    for await (const chunk of stream) {
+      chunks.push(chunk);
+    }
+    const done = chunks.find((chunk) => chunk.type === "done");
+    expect(done?.type === "done" && done.result.reasoning).toBe("thinking");
+  });
+});

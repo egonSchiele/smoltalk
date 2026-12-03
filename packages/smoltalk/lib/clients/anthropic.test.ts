@@ -333,6 +333,76 @@ describe("SmolAnthropic.buildRequest thinking normalization", () => {
     });
     expect(thinking).toEqual({ type: "adaptive" });
   });
+
+  it("asks for summarized adaptive thinking when reasoningSummary is set", () => {
+    const { thinking } = build(clientFor("claude-opus-4-8"), {
+      messages: [userMessage("hi")],
+      reasoningEffort: "high",
+      reasoningSummary: true,
+    });
+    expect(thinking).toEqual({ type: "adaptive", display: "summarized" });
+  });
+
+  it("asks for summarized budget thinking when reasoningSummary is set", () => {
+    const { thinking } = build(clientFor("claude-haiku-4-5-20251001"), {
+      messages: [userMessage("hi")],
+      thinking: { enabled: true, budgetTokens: 8000 },
+      reasoningSummary: true,
+    });
+    expect(thinking).toEqual({ type: "enabled", budget_tokens: 8000, display: "summarized" });
+  });
+
+  // Opus 5.5 thinks on every request (`canDisable: false`) and defaults to
+  // display "omitted", so it needs the thinking param to return any text.
+  it("asks for summarized thinking on a model that always thinks", () => {
+    const { thinking } = build(clientFor("claude-opus-5-5"), {
+      messages: [userMessage("hi")],
+      reasoningSummary: true,
+    });
+    expect(thinking).toEqual({ type: "adaptive", display: "summarized" });
+  });
+
+  it("sends no thinking param to a model that always thinks when no summary is asked for", () => {
+    const { thinking } = build(clientFor("claude-opus-5-5"), {
+      messages: [userMessage("hi")],
+    });
+    expect(thinking).toBeUndefined();
+  });
+
+  // A model the registry does not know, described in the call's modelData,
+  // the same way the Google and OpenAI clients read it.
+  it("reads a call's modelData for a model that always thinks", () => {
+    const modelData = {
+      schemaVersion: 1,
+      generatedAt: "2026-12-02",
+      hostedTools: [],
+      models: [
+        {
+          type: "text",
+          modelName: "claude-new-always-thinks",
+          provider: "anthropic",
+          maxInputTokens: 200000,
+          maxOutputTokens: 64000,
+          reasoning: { thinkingStyle: "adaptive", canDisable: false },
+        },
+      ],
+    };
+    const { thinking } = build(clientFor("claude-new-always-thinks"), {
+      messages: [userMessage("hi")],
+      reasoningSummary: true,
+      modelData,
+    });
+    expect(thinking).toEqual({ type: "adaptive", display: "summarized" });
+  });
+
+  // Guard: passes before and after reasoningSummary existed.
+  it("does not turn thinking on for reasoningSummary alone", () => {
+    const { thinking } = build(clientFor("claude-opus-4-8"), {
+      messages: [userMessage("hi")],
+      reasoningSummary: true,
+    });
+    expect(thinking).toBeUndefined();
+  });
 });
 
 describe("SmolAnthropic.buildRequest temperature", () => {

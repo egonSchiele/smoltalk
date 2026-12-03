@@ -438,6 +438,12 @@ export class SmolGoogle extends BaseClient implements SmolClient {
       };
     }
 
+    // A thinking model returns thought-summary parts only with
+    // includeThoughts. A model that does not think keeps its request.
+    if (config.reasoningSummary === true && this.isReasoningModel(config)) {
+      genConfig.thinkingConfig = { ...genConfig.thinkingConfig, includeThoughts: true };
+    }
+
     return {
       contents: messages,
       model: this.getModel(),

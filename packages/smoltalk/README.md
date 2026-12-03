@@ -210,6 +210,7 @@ Two provider notes:
 | `stream` | `boolean` | If `true`, returns an `AsyncGenerator<StreamChunk>` instead of a `Promise`. |
 | `thinking` | `{ enabled, budgetTokens? }` | Enable extended thinking / thought signatures (Anthropic and Google). |
 | `reasoningEffort` | `"low" \| "medium" \| "high"` | Provider-agnostic reasoning effort level. |
+| `reasoningSummary` | `boolean` | Ask for a summary of the model's reasoning on `result.reasoning`. OpenAI Responses, Anthropic (when thinking is on, or on a model that always thinks), and Gemini; other providers ignore it. Never turns thinking on. |
 | `openRouter` | `{ provider?: { order?, only?, ignore?, allowFallbacks?, requireParameters?, dataCollection?, sort?, quantizations? } }` | Which companies OpenRouter may send the call to. OpenRouter only; other providers ignore it. |
 | `logprobs` | `{ top?: number }` | Return each generated token's log probability on `result.logprobs`, with `top` alternatives per token. OpenAI only; other providers ignore it. |
 | `maxMessages` | `number` | If the message list exceeds this count, returns a failure instead of calling the API. |

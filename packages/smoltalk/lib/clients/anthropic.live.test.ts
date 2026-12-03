@@ -51,3 +51,39 @@ describe.runIf(haveKey).concurrent("Anthropic - prompt caching", () => {
     },
   );
 });
+
+// reasoningSummary adds `display: "summarized"` to the thinking param on
+// every Claude model. Older models already default to it, and must still
+// accept the field. Opus 4.7 and later default to "omitted": without the
+// option, Opus 4.7 returned a thinking block with empty text (checked
+// 2026-12-02). Haiku 4.5 is the oldest thinking model the API still
+// serves; claude-3-7-sonnet-latest was retired on 2026-02-19.
+describe.runIf(haveKey).concurrent("Anthropic - reasoning summary", () => {
+  const prompt =
+    "Three friends split a bill. Ana pays twice what Ben pays, and Cal pays $6 more than Ben. " +
+    "The bill is $46. How much does each pay? Answer with the three amounts only.";
+
+  const cases: { model: string; thinking?: { enabled: true; budgetTokens: number }; reasoningEffort?: "high" }[] = [
+    { model: "claude-haiku-4-5-20251001", thinking: { enabled: true, budgetTokens: 2048 } },
+    { model: "claude-sonnet-4-6", reasoningEffort: "high" },
+    { model: "claude-opus-4-7", reasoningEffort: "high" },
+    { model: "claude-opus-5-5" },
+  ];
+
+  for (const testCase of cases) {
+    it(`${testCase.model} accepts display and returns its reasoning`, { timeout: 120_000 }, async () => {
+      const result = await text({
+        model: testCase.model,
+        thinking: testCase.thinking,
+        reasoningEffort: testCase.reasoningEffort,
+        reasoningSummary: true,
+        maxTokens: 8000,
+        messages: [userMessage(prompt)],
+      });
+      if (!result.success) {
+        throw new Error(result.error);
+      }
+      expect(result.value.reasoning?.length ?? 0).toBeGreaterThan(0);
+    });
+  }
+});

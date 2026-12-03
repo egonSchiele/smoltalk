@@ -143,3 +143,39 @@ describe("SmolOpenAiResponses encrypted reasoning", () => {
     expect(request.input.map((entry: any) => entry.type)).toEqual(["message", "reasoning", "function_call"]);
   });
 });
+
+describe("SmolOpenAiResponses reasoning summaries", () => {
+  it("asks for a summary on a reasoning model", () => {
+    expect(build(REASONING_MODEL, { reasoningSummary: true }).reasoning).toEqual({ summary: "auto" });
+  });
+
+  it("keeps the effort when it asks for a summary", () => {
+    expect(build(REASONING_MODEL, { reasoningSummary: true, reasoningEffort: "high" }).reasoning).toEqual({
+      effort: "high",
+      summary: "auto",
+    });
+  });
+
+  it("asks for a summary even when records are not sent back", () => {
+    expect(build(REASONING_MODEL, { reasoningSummary: true, replayReasoning: false }).reasoning).toEqual({
+      summary: "auto",
+    });
+  });
+
+  // Guards: these pass before and after the option existed.
+  it("leaves a model that does not reason alone", () => {
+    expect("reasoning" in build(PLAIN_MODEL, { reasoningSummary: true })).toBe(false);
+  });
+
+  it("sends no summary when the option is off", () => {
+    expect(build(REASONING_MODEL, { reasoningEffort: "high" }).reasoning).toEqual({ effort: "high" });
+  });
+
+  it("lets rawAttributes replace the reasoning object", () => {
+    const request = build(REASONING_MODEL, {
+      reasoningSummary: true,
+      rawAttributes: { reasoning: { effort: "low" } },
+    });
+    expect(request.reasoning).toEqual({ effort: "low" });
+  });
+});
