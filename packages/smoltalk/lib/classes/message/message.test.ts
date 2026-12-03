@@ -6,6 +6,11 @@ import { DeveloperMessage } from "./DeveloperMessage.js";
 import { ToolMessage } from "./ToolMessage.js";
 import { messageFromJSON } from "./index.js";
 import { ToolCall } from "../ToolCall.js";
+import { anthropicContentRecord } from "../../util/anthropicReplay.js";
+import {
+  webSearchReplyContent,
+  webSearchReplyWithTextContent,
+} from "../../util/anthropicReplayFixtures.js";
 
 describe("UserMessage", () => {
   it("stores role, content, and name", () => {
@@ -510,5 +515,136 @@ describe("messageFromJSON", () => {
     expect(() => messageFromJSON({ role: "unknown", content: "" })).toThrow(
       /Unknown message/,
     );
+  });
+});
+
+describe("toAnthropicMessage with an anthropicContent record", () => {
+  const target = { provider: "anthropic", model: "claude-opus-5-5", replayRecords: true };
+
+  /** The assistant message a client makes for `content`, as agency-lang
+   *  builds it: tool calls, thinking blocks and the record. */
+  function keptMessage(
+    content: any[],
+    options: { text?: string | Array<{ type: "text"; text: string }> | null; toolCalls?: ToolCall[] } = {},
+  ): AssistantMessage {
+    const toolCalls =
+      options.toolCalls ??
+      content
+        .filter((block) => block.type === "tool_use")
+        .map((block) => new ToolCall(block.id, block.name, block.input));
+    const thinkingBlocks = content
+      .filter((block) => block.type === "thinking")
+      .map((block) => ({ text: block.thinking, signature: block.signature, provider: "anthropic" }));
+    return new AssistantMessage(options.text ?? null, {
+      toolCalls,
+      thinkingBlocks,
+      reasoning: anthropicContentRecord(content, target),
+    });
+  }
+
+  const typesOf = (converted: any): string[] => converted.content.map((block: any) => block.type);
+
+  function deepFreeze(value: any): any {
+    if (value !== null && typeof value === "object") {
+      Object.values(value).forEach(deepFreeze);
+      Object.freeze(value);
+    }
+    return value;
+  }
+
+  it("sends the reply back as the API sent it", () => {
+    const converted = keptMessage(webSearchReplyContent()).toAnthropicMessage(target);
+    expect(converted.content).toEqual(webSearchReplyContent());
+  });
+
+  it("drops a tool call the message no longer has and keeps the rest in place", () => {
+    const converted = keptMessage(webSearchReplyContent(), { toolCalls: [] }).toAnthropicMessage(
+      target,
+    );
+    expect(converted.content).toEqual(
+      webSearchReplyContent().filter((block) => block.type !== "tool_use"),
+    );
+  });
+
+  it("takes a tool call's input from the message", () => {
+    const converted: any = keptMessage(webSearchReplyContent(), {
+      toolCalls: [new ToolCall("toolu_1", "fetchMarkdown", { baseUrl: "https://example.com" })],
+    }).toAnthropicMessage(target);
+    expect(converted.content.at(-1).input).toEqual({ baseUrl: "https://example.com" });
+  });
+
+  it("never changes the stored record", () => {
+    const message = keptMessage(webSearchReplyContent());
+    const first: any = message.toAnthropicMessage(target);
+    first.content.at(-1).cache_control = { type: "ephemeral" };
+    const second: any = message.toAnthropicMessage(target);
+    expect(second.content.at(-1).cache_control).toBeUndefined();
+    expect((message.reasoning?.anthropicContent?.at(-1) as any).cache_control).toBeUndefined();
+  });
+
+  it("converts a message whose record is frozen", () => {
+    const message = keptMessage(webSearchReplyContent());
+    deepFreeze(message.reasoning);
+    expect(message.toAnthropicMessage(target).content).toEqual(webSearchReplyContent());
+  });
+
+  it("rebuilds a message whose text was edited", () => {
+    const message = keptMessage(webSearchReplyContent());
+    message.content = "edited";
+    expect(typesOf(message.toAnthropicMessage(target))).toEqual([
+      "thinking",
+      "thinking",
+      "text",
+      "tool_use",
+    ]);
+  });
+
+  it("rebuilds a message with a tool call the record lacks", () => {
+    const content = webSearchReplyContent();
+    const toolCalls = [
+      new ToolCall("toolu_1", "fetchMarkdown", {}),
+      new ToolCall("toolu_2", "lookup", {}),
+    ];
+    expect(typesOf(keptMessage(content, { toolCalls }).toAnthropicMessage(target))).toEqual([
+      "thinking",
+      "thinking",
+      "tool_use",
+      "tool_use",
+    ]);
+  });
+
+  it("sends the list to another model of the same provider", () => {
+    const converted = keptMessage(webSearchReplyContent()).toAnthropicMessage({
+      ...target,
+      model: "claude-sonnet-5-5",
+    });
+    expect(converted.content).toEqual(webSearchReplyContent());
+  });
+
+  it("sends the list when replaying records is off", () => {
+    const converted = keptMessage(webSearchReplyContent()).toAnthropicMessage({
+      ...target,
+      replayRecords: false,
+    });
+    expect(converted.content).toEqual(webSearchReplyContent());
+  });
+
+  it("rebuilds for another provider", () => {
+    const converted = keptMessage(webSearchReplyContent()).toAnthropicMessage({
+      ...target,
+      provider: "anthropic-vertex",
+    });
+    expect(typesOf(converted)).toEqual(["tool_use"]);
+  });
+
+  it("sends the list for a message whose text is a list of parts", () => {
+    const content = webSearchReplyWithTextContent();
+    const text = [{ type: "text" as const, text: "The program page is at cse.umn.edu." }];
+    expect(keptMessage(content, { text }).toAnthropicMessage(target).content).toEqual(content);
+  });
+
+  it("sends the list after a round trip through JSON", () => {
+    const restored = AssistantMessage.fromJSON(keptMessage(webSearchReplyContent()).toJSON());
+    expect(restored.toAnthropicMessage(target).content).toEqual(webSearchReplyContent());
   });
 });

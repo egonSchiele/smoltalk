@@ -24,7 +24,9 @@ import { Content, Part } from "@google/genai";
 import { ToolCall, ToolCallJSON, ToolCallJSONSchema } from "../ToolCall.js";
 import { Message } from "ollama";
 import type { ResponseInputItem } from "openai/resources/responses/responses.js";
+import type { ContentBlockParam } from "@anthropic-ai/sdk/resources/messages.js";
 import { getLogger } from "../../util/logger.js";
+import { replayAnthropicContent } from "../../util/anthropicReplay.js";
 import {
   canReplay,
   chatReasoningFields,
@@ -304,12 +306,18 @@ export class AssistantMessage extends BaseMessage implements MessageClass {
     role: "assistant";
     content:
       | string
+      | ContentBlockParam[]
       | Array<
           | { type: "thinking"; thinking: string; signature: string }
           | { type: "text"; text: string }
           | { type: "tool_use"; id: string; name: string; input: Record<string, any> }
         >;
   } {
+    const kept = this.keptAnthropicContent(target);
+    if (kept !== undefined) {
+      return { role: "assistant", content: kept };
+    }
+
     const hasText =
       this._content !== null &&
       this._content !== undefined &&
@@ -339,10 +347,7 @@ export class AssistantMessage extends BaseMessage implements MessageClass {
     }
 
     if (hasText) {
-      const text =
-        typeof this._content === "string"
-          ? this._content
-          : this._content!.map((p) => p.text).join("");
+      const text = this.joinedText();
       if (text) {
         blocks.push({ type: "text", text });
       }
@@ -353,5 +358,31 @@ export class AssistantMessage extends BaseMessage implements MessageClass {
     }
 
     return { role: "assistant", content: blocks };
+  }
+
+  /** The message's text as one string: the parts of a list joined, and ""
+   *  for none. */
+  private joinedText(): string {
+    if (this._content === null || this._content === undefined) return "";
+    return typeof this._content === "string"
+      ? this._content
+      : this._content.map((p) => p.text).join("");
+  }
+
+  /** The Anthropic reply this message kept, to send back unchanged, or
+   *  undefined to rebuild it. */
+  private keptAnthropicContent(target?: ReplayTarget): ContentBlockParam[] | undefined {
+    if (this._reasoning?.format !== "anthropicContent") return undefined;
+    const replay = replayAnthropicContent({
+      record: this._reasoning,
+      target,
+      toolCalls: this._toolCalls ?? [],
+      text: this.joinedText(),
+    });
+    if ("fallback" in replay) {
+      getLogger().debug(`Rebuilding an Anthropic reply instead of sending it back: ${replay.fallback}`);
+      return undefined;
+    }
+    return replay.blocks;
   }
 }
