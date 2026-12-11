@@ -10,7 +10,7 @@ const PNG = new Uint8Array(Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1
 
 const cases = [
   { provider: "openai", model: "gpt-4o", callProvider: "openai-responses", key: process.env.OPENAI_API_KEY },
-  { provider: "anthropic", model: "claude-sonnet-4-5", callProvider: "anthropic", key: process.env.ANTHROPIC_API_KEY },
+  { provider: "anthropic", model: "claude-sonnet-5-5", callProvider: "anthropic", key: process.env.ANTHROPIC_API_KEY },
   { provider: "google", model: "gemini-2.5-flash", callProvider: "google", key: process.env.GEMINI_API_KEY },
 ];
 

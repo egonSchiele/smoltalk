@@ -1,10 +1,10 @@
 import { base64ToBytes } from "../util/base64.js";
-import { GoogleGenAI } from "@google/genai";
 import { Result, success, failure } from "../types/result.js";
 import { pcmToWav } from "../util/audioMime.js";
 import { normalizeGoogleAudioUsage } from "../util/googleAudioUsage.js";
 import { BaseSpeechClient } from "./baseSpeechClient.js";
 import type { SpeechResult, PcmAudioMetadata } from "../speech.js";
+import { createGoogleClient } from "../util/googleClient.js";
 
 const GEMINI_PCM: PcmAudioMetadata = { sampleRateHz: 24000, sampleFormat: "s16le", channels: 1 };
 
@@ -27,7 +27,7 @@ export class GoogleSpeechClient extends BaseSpeechClient {
       );
     }
 
-    const ai = new GoogleGenAI({ apiKey: this.config.apiKey });
+    const ai = createGoogleClient(this.config.apiKey);
     const res = await ai.models.generateContent({
       model: this.config.model,
       contents: [{ role: "user", parts: [{ text }] }],

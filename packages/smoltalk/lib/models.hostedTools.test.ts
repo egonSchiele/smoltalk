@@ -73,12 +73,12 @@ describe("baked-in hosted-tool catalog", () => {
         (m) => m.startsWith("gemini-4") || m.startsWith("gemini-3") || m.startsWith("gemini-2.5-"),
       ),
     ).toBe(true);
-    expect(maps?.models).toContain("gemini-2.5-flash");
+    expect(maps?.models).toContain("gemini-2.5-flash-lite");
   });
 
   it("prices maps_grounding per prompt on Gemini 2.5", () => {
     const maps = hostedTools.find((t) => t.name === "maps_grounding")!;
-    expect(hostedToolPricingFor(maps, "gemini-2.5-flash")?.amount).toBe(0.025);
+    expect(hostedToolPricingFor(maps, "gemini-2.5-flash-lite")?.amount).toBe(0.025);
     expect(hostedToolPricingFor(maps, "gemini-3.8-flash")?.amount).toBe(0.014);
   });
 });

@@ -24,7 +24,7 @@ liveProviderSuite({
 const haveKey = Boolean(env("OPENAI_API_KEY"));
 describe.runIf(haveKey)("OpenAI Responses - reasoning sent back", () => {
   it("accepts a reasoning item sent back with its function call", { timeout: 120_000 }, async () => {
-    const base = { model: "gpt-5-mini", provider: "openai-responses", maxTokens: 4000 };
+    const base = { model: "gpt-5.4-mini", provider: "openai-responses", maxTokens: 4000 };
     const addTool = {
       name: "add",
       description: "Adds two integers.",
@@ -55,7 +55,7 @@ describe.runIf(haveKey)("OpenAI Responses - reasoning sent back", () => {
   });
 
   it("accepts a reasoning item sent back before a text reply, on the next user turn", { timeout: 120_000 }, async () => {
-    const base = { model: "gpt-5-mini", provider: "openai-responses", maxTokens: 4000 };
+    const base = { model: "gpt-5.4-mini", provider: "openai-responses", maxTokens: 4000 };
     const question = userMessage("In one short sentence, why is the sky blue?");
     const first = await text({ ...base, messages: [question] });
     expect(first.success).toBe(true);

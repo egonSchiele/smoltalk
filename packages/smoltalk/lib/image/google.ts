@@ -1,5 +1,4 @@
 import { base64ToBytes, bytesToBase64 } from "../util/base64.js";
-import { GoogleGenAI } from "@google/genai";
 import {
   ImageInput,
   ImageConfig,
@@ -11,6 +10,7 @@ import { getModel, isImageModel } from "../models.js";
 import type { ModelDataBlob } from "../modelData.js";
 import { normalizeBlob } from "../util/blobRef.js";
 import { COST_DECIMAL_PLACES, round } from "../util/util.js";
+import { createGoogleClient } from "../util/googleClient.js";
 
 export async function googleImage(
   input: ImageInput,
@@ -19,7 +19,7 @@ export async function googleImage(
 ): Promise<Result<ImageGenResult>> {
   try {
     const normalized = typeof input === "string" ? { prompt: input } : input;
-    const client = new GoogleGenAI({ apiKey });
+    const client = createGoogleClient(apiKey);
 
     const parts: any[] = [{ text: normalized.prompt }];
     if (normalized.images && normalized.images.length > 0) {

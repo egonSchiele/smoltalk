@@ -1,7 +1,7 @@
-import { GoogleGenAI } from "@google/genai";
 import type { FileProviderContext } from "../files.js";
 import type { ProviderFileRef } from "../classes/message/contentParts.js";
 import { BaseFileProvider } from "./BaseFileProvider.js";
+import { createGoogleClient } from "../util/googleClient.js";
 
 export function googleFileRef(
   uploaded: { name?: string; uri?: string; mimeType?: string; expirationTime?: string },
@@ -31,7 +31,7 @@ class GoogleFileProvider extends BaseFileProvider {
   protected readonly label = "Google";
 
   protected async doUpload(data: Uint8Array, mimeType: string, ctx: FileProviderContext): Promise<ProviderFileRef> {
-    const ai = new GoogleGenAI({ apiKey: ctx.apiKey });
+    const ai = createGoogleClient(ctx.apiKey);
     // P2 (follow-up): `new Blob([data])` copies the buffer; prefer a no-copy /
     // streaming form if the SDK supports it. Blob is acceptable for v1.
     const blob = new Blob([data as BlobPart], { type: mimeType });
@@ -40,7 +40,7 @@ class GoogleFileProvider extends BaseFileProvider {
   }
 
   protected async doDelete(ref: ProviderFileRef, ctx: { apiKey: string }): Promise<void> {
-    const ai = new GoogleGenAI({ apiKey: ctx.apiKey });
+    const ai = createGoogleClient(ctx.apiKey);
     await ai.files.delete({ name: ref.id });
   }
 }

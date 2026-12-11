@@ -44,6 +44,7 @@ import {
 } from "../util/anthropicReplay.js";
 import { ModelName, TextModelName, getModel, isTextModel } from "../models.js";
 import { Model } from "../model.js";
+import { createAnthropicClient } from "../util/anthropicClient.js";
 
 const DEFAULT_MAX_TOKENS = 4096;
 
@@ -337,7 +338,7 @@ export class SmolAnthropic extends BaseClient implements SmolClient {
     if (!apiKey) {
       throw new Error("Anthropic API key is required for SmolAnthropic client.");
     }
-    this.client = new Anthropic({ dangerouslyAllowBrowser: true, apiKey });
+    this.client = createAnthropicClient(apiKey);
     this.logger = getLogger();
     this.model = new Model(config.model, config.provider, config.modelData);
   }

@@ -467,13 +467,14 @@ export class SmolOpenAiResponses extends BaseClient implements SmolClient {
         }
 
         case "response.function_call_arguments.done": {
+          // This event carries no name; response.output_item.done, which
+          // follows it, supplies the name and call_id.
           const entry = functionCalls.get(event.item_id);
           if (entry) {
             entry.arguments = event.arguments;
-            entry.name = event.name;
           } else {
             functionCalls.set(event.item_id, {
-              name: event.name,
+              name: "",
               arguments: event.arguments,
               call_id: "",
             });

@@ -55,11 +55,11 @@
   "author": "Aditya Bhargava",
   "license": "ISC",
   "dependencies": {
-    "@anthropic-ai/sdk": "^0.109.0",
-    "@google/genai": "^2.10.0",
+    "@anthropic-ai/sdk": "^1.19.0",
+    "@google/genai": "^3.9.0",
     "nanoid": "^5.1.6",
-    "ollama": "^0.6.3",
-    "openai": "^6.45.0",
+    "ollama": "^0.6.4",
+    "openai": "^7.72.0",
     "zod": "^4.4.3"
   },
   "devDependencies": {

@@ -1,6 +1,6 @@
-import { GoogleGenAI } from "@google/genai";
 import { EmbedConfig, EmbedResult } from "../embed.js";
 import { Result, success, failure } from "../types/result.js";
+import { createGoogleClient } from "../util/googleClient.js";
 
 export async function googleEmbed(
   inputs: string[],
@@ -8,7 +8,7 @@ export async function googleEmbed(
   apiKey: string,
 ): Promise<Result<EmbedResult>> {
   try {
-    const client = new GoogleGenAI({ apiKey });
+    const client = createGoogleClient(apiKey);
     const response = await client.models.embedContent({
       model: config.model,
       contents: inputs,
