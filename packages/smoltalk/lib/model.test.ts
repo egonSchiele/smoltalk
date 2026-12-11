@@ -95,42 +95,42 @@ describe("Model", () => {
     });
 
     describe("long-context pricing", () => {
-      // gemini-2.5-pro: base input=1.25, cached=0.125, output=10;
-      // above 200k prompt tokens: input=2.5, cached=0.25, output=15.
+      // gemini-3.1-pro-preview: base input=2, cached=0.2, output=12;
+      // above 200k prompt tokens: input=4, cached=0.4, output=18.
       it("uses base rates at or below the threshold", () => {
-        const model = new Model("gemini-2.5-pro");
+        const model = new Model("gemini-3.1-pro-preview");
         const cost = model.calculateCost({
           inputTokens: 200_000,
           outputTokens: 100_000,
         });
-        // 200_000 @ $1.25/M = $0.25; 100_000 @ $10/M = $1.00
-        expect(cost!.inputCost).toBeCloseTo(0.25, 6);
-        expect(cost!.outputCost).toBeCloseTo(1.0, 6);
+        // 200_000 @ $2/M = $0.40; 100_000 @ $12/M = $1.20
+        expect(cost!.inputCost).toBeCloseTo(0.4, 6);
+        expect(cost!.outputCost).toBeCloseTo(1.2, 6);
       });
 
       it("uses long-context rates for the whole request above the threshold", () => {
-        const model = new Model("gemini-2.5-pro");
+        const model = new Model("gemini-3.1-pro-preview");
         const cost = model.calculateCost({
           inputTokens: 300_000,
           outputTokens: 100_000,
         });
-        // 300_000 @ $2.50/M = $0.75; 100_000 @ $15/M = $1.50
-        expect(cost!.inputCost).toBeCloseTo(0.75, 6);
-        expect(cost!.outputCost).toBeCloseTo(1.5, 6);
-        expect(cost!.totalCost).toBeCloseTo(2.25, 6);
+        // 300_000 @ $4/M = $1.20; 100_000 @ $18/M = $1.80
+        expect(cost!.inputCost).toBeCloseTo(1.2, 6);
+        expect(cost!.outputCost).toBeCloseTo(1.8, 6);
+        expect(cost!.totalCost).toBeCloseTo(3.0, 6);
       });
 
       it("counts cached tokens toward the threshold and prices them at the long rate", () => {
-        const model = new Model("gemini-2.5-pro");
+        const model = new Model("gemini-3.1-pro-preview");
         // 150k uncached + 100k cached = 250k prompt tokens, over 200k.
         const cost = model.calculateCost({
           inputTokens: 150_000,
           outputTokens: 0,
           cachedInputTokens: 100_000,
         });
-        // 150_000 @ $2.50/M = $0.375; 100_000 @ $0.25/M = $0.025
-        expect(cost!.inputCost).toBeCloseTo(0.375, 6);
-        expect(cost!.cachedInputCost).toBeCloseTo(0.025, 6);
+        // 150_000 @ $4/M = $0.60; 100_000 @ $0.40/M = $0.04
+        expect(cost!.inputCost).toBeCloseTo(0.6, 6);
+        expect(cost!.cachedInputCost).toBeCloseTo(0.04, 6);
       });
 
       it("prices cache writes at the long-context cache-write rate above the threshold", () => {
@@ -227,29 +227,29 @@ describe("Model", () => {
         vi.useRealTimers();
       });
 
-      // gemini-4-argon: $2 input / $10 output until 2026-12-01, then $4 / $20.
+      // gemini-3.8-flash: $0.75 input / $3.75 output until 2027-01-01, then $1.50 / $7.50.
       it("uses the base rates before the change date", () => {
         vi.useFakeTimers();
-        vi.setSystemTime(new Date("2026-11-30T23:59:59Z"));
-        const cost = new Model("gemini-4-argon").calculateCost({
+        vi.setSystemTime(new Date("2026-12-31T23:59:59Z"));
+        const cost = new Model("gemini-3.8-flash").calculateCost({
           inputTokens: 1_000_000,
           outputTokens: 1_000_000,
         });
-        expect(cost!.inputCost).toBeCloseTo(2, 6);
-        expect(cost!.outputCost).toBeCloseTo(10, 6);
+        expect(cost!.inputCost).toBeCloseTo(0.75, 6);
+        expect(cost!.outputCost).toBeCloseTo(3.75, 6);
       });
 
       it("uses the changed rates from the change date on", () => {
         vi.useFakeTimers();
-        vi.setSystemTime(new Date("2026-12-01T00:00:00Z"));
-        const cost = new Model("gemini-4-argon").calculateCost({
+        vi.setSystemTime(new Date("2027-01-01T00:00:00Z"));
+        const cost = new Model("gemini-3.8-flash").calculateCost({
           inputTokens: 1_000_000,
           outputTokens: 1_000_000,
           cachedInputTokens: 1_000_000,
         });
-        expect(cost!.inputCost).toBeCloseTo(4, 6);
-        expect(cost!.outputCost).toBeCloseTo(20, 6);
-        expect(cost!.cachedInputCost).toBeCloseTo(0.2, 6);
+        expect(cost!.inputCost).toBeCloseTo(1.5, 6);
+        expect(cost!.outputCost).toBeCloseTo(7.5, 6);
+        expect(cost!.cachedInputCost).toBeCloseTo(0.15, 6);
       });
     });
   });

@@ -212,6 +212,38 @@ export const speechToTextModels = [
     ],
     maxBytes: 25 * 1024 * 1024,
   },
+  {
+    type: "speech-to-text",
+    modelName: "gemini-transcribe-1",
+    provider: "google",
+    description: "Google's transcription model (GA 2026-12-10), replacing gemini-3.5-transcribe. Billed by token: $1.25 per 1M audio input and $7.50 per 1M text output (about $0.0032 per minute).",
+    inputTokenCost: 1.25,
+    inputAudioTokenCost: 1.25,
+    outputTokenCost: 7.5,
+    supportedMimeTypes: [
+      "audio/wav", "audio/mpeg", "audio/aac", "audio/ogg", "audio/flac", "audio/aiff",
+      "audio/m4a", "audio/webm",
+    ],
+    // Raw cap leaving room for base64 expansion under Gemini's 20 MB inline
+    // request limit.
+    maxBytes: 14_000_000,
+  },
+  {
+    type: "speech-to-text",
+    modelName: "gemini-3.5-transcribe",
+    provider: "google",
+    description: "Google's previous transcription model (August 2026); not deprecated. Prefer gemini-transcribe-1. Billed by token: $2 per 1M audio input and $12 per 1M text output (about $0.005 per minute).",
+    inputTokenCost: 2,
+    inputAudioTokenCost: 2,
+    outputTokenCost: 12,
+    supportedMimeTypes: [
+      "audio/wav", "audio/mpeg", "audio/aac", "audio/ogg", "audio/flac", "audio/aiff",
+      "audio/m4a", "audio/webm",
+    ],
+    // Raw cap leaving room for base64 expansion under Gemini's 20 MB inline
+    // request limit.
+    maxBytes: 14_000_000,
+  },
 ] as const;
 
 export const textToSpeechModels = [
@@ -327,7 +359,7 @@ export const textModels = [
   {
     type: "text",
     modelName: "gpt-4o",
-    description: "GPT-4o ('o' for 'omni') is our versatile, high-intelligence flagship model. It accepts both text and image inputs, and produces text outputs (including Structured Outputs). Knowledge cutoff: April 2024. Scheduled shutdown January 14, 2027 for the gpt-4o-2024-08-06 and gpt-4o-2024-11-20 snapshots (announced 2026-10-14); migrate to gpt-6-luna.",
+    description: "GPT-4o ('o' for 'omni') is our versatile, high-intelligence flagship model. It accepts both text and image inputs, and produces text outputs (including Structured Outputs). Knowledge cutoff: October 2023. Scheduled shutdown January 14, 2027 for the gpt-4o-2024-08-06 and gpt-4o-2024-11-20 snapshots (announced 2026-10-14); migrate to gpt-6-luna.",
     maxInputTokens: 128000,
     maxOutputTokens: 16384,
     inputTokenCost: 2.5,
@@ -338,7 +370,7 @@ export const textModels = [
       input: ["text", "image", "pdf"],
       output: ["text"],
     },
-    knowledge: "2023-09",
+    knowledge: "2023-10-01",
     releaseDate: "2024-05-13",
     lastUpdated: "2024-08-06",
     family: "gpt",
@@ -350,7 +382,8 @@ export const textModels = [
   {
     type: "text",
     modelName: "o3",
-    description: "o3 is a reasoning model that sets a new standard for math, science, coding, visual reasoning tasks, and technical writing. Part of the o-series of reasoning models. Knowledge cutoff: June 2024. Scheduled shutdown December 11, 2026 (announced 2026-06-11); migrate to gpt-6.1-sol.",
+    description: "o3 is a reasoning model that sets a new standard for math, science, coding, visual reasoning tasks, and technical writing. Part of the o-series of reasoning models. Knowledge cutoff: June 2024. Shuts down December 11, 2026 (announced 2026-06-11); migrate to gpt-6.2-sol.",
+    disabled: true,
     maxInputTokens: 200000,
     maxOutputTokens: 100000,
     inputTokenCost: 2,
@@ -442,7 +475,8 @@ export const textModels = [
   {
     type: "text",
     modelName: "o3-pro",
-    description: "o3-pro uses more compute for complex reasoning tasks. Available via Responses API only. Requests may take several minutes. Knowledge cutoff: June 2024. Scheduled shutdown December 11, 2026 (announced 2026-06-11); migrate to gpt-6.1-sol with `reasoning.mode: pro` in the Responses API.",
+    description: "o3-pro uses more compute for complex reasoning tasks. Available via Responses API only. Requests may take several minutes. Knowledge cutoff: June 2024. Shuts down December 11, 2026 (announced 2026-06-11); migrate to gpt-6.2-sol with `reasoning.mode: pro` in the Responses API.",
+    disabled: true,
     maxInputTokens: 200000,
     maxOutputTokens: 100000,
     inputTokenCost: 20,
@@ -636,7 +670,8 @@ export const textModels = [
   {
     type: "text",
     modelName: "gpt-5",
-    description: "GPT-5 is a frontier reasoning model with 400K context window. Supports reasoning tokens. Knowledge cutoff: September 2024. Scheduled shutdown December 11, 2026 (announced 2026-06-11); migrate to gpt-6.1-sol.",
+    description: "GPT-5 is a frontier reasoning model with 400K context window. Supports reasoning tokens. Knowledge cutoff: September 2024. Shuts down December 11, 2026 (announced 2026-06-11); migrate to gpt-6.2-sol.",
+    disabled: true,
     maxInputTokens: 272000,
     maxOutputTokens: 128000,
     inputTokenCost: 1.25,
@@ -666,7 +701,8 @@ export const textModels = [
   {
     type: "text",
     modelName: "gpt-5-mini",
-    description: "GPT-5 mini is a faster, more cost-efficient version of GPT-5 with 400K context window. Knowledge cutoff: May 2024. Scheduled shutdown December 11, 2026 (announced 2026-06-11); migrate to gpt-6.1-terra.",
+    description: "GPT-5 mini is a faster, more cost-efficient version of GPT-5 with 400K context window. Knowledge cutoff: May 2024. Shuts down December 11, 2026 (announced 2026-06-11); migrate to gpt-6.1-terra.",
+    disabled: true,
     maxInputTokens: 272000,
     maxOutputTokens: 128000,
     inputTokenCost: 0.25,
@@ -696,7 +732,8 @@ export const textModels = [
   {
     type: "text",
     modelName: "gpt-5-nano",
-    description: "GPT-5 nano is the fastest and most affordable GPT-5 variant with 400K context window. Knowledge cutoff: May 2024. Scheduled shutdown December 11, 2026 (announced 2026-06-11); migrate to gpt-6-luna.",
+    description: "GPT-5 nano is the fastest and most affordable GPT-5 variant with 400K context window. Knowledge cutoff: May 2024. Shuts down December 11, 2026 (announced 2026-06-11); migrate to gpt-6-luna.",
+    disabled: true,
     maxInputTokens: 272000,
     maxOutputTokens: 128000,
     inputTokenCost: 0.05,
@@ -726,7 +763,7 @@ export const textModels = [
   {
     type: "text",
     modelName: "gpt-5.1",
-    description: "GPT-5.1 is the flagship model for coding and agentic tasks with configurable reasoning effort. 400K context window. Knowledge cutoff: September 2024. Scheduled shutdown April 1, 2027 (announced 2026-10-01); migrate to gpt-6-sol.",
+    description: "GPT-5.1 is the flagship model for coding and agentic tasks with configurable reasoning effort. 400K context window. Knowledge cutoff: September 2024. Scheduled shutdown April 1, 2027 (announced 2026-10-01); migrate to gpt-6.2-sol.",
     maxInputTokens: 400000,
     maxOutputTokens: 128000,
     inputTokenCost: 1.25,
@@ -1049,7 +1086,7 @@ export const textModels = [
   {
     type: "text",
     modelName: "gpt-6.1-sol",
-    description: "GPT-6.1 Sol (released 2026-09-29) is the newer Sol model, replacing gpt-6-sol in OpenAI's flagship lineup at the same per-token price; cache reads are 0.05x input ($0.10/1M) instead of 0.1x. 1M context window (maximum input 922K tokens). Standard pricing for ≤272K input tokens; prompts above that are billed at 2x input/cache and 1.5x output for the whole request. Reasoning cannot be set to none. Cataloged under openai-responses because tool calling requires the Responses API (Chat Completions works only without tools). Knowledge cutoff: April 2026.",
+    description: "GPT-6.1 Sol (released 2026-09-29) replaced gpt-6-sol in OpenAI's flagship lineup at the same per-token price, and has since been superseded by gpt-6.2-sol; cache reads are 0.05x input ($0.10/1M) instead of 0.1x. 1M context window (maximum input 922K tokens). Standard pricing for ≤272K input tokens; prompts above that are billed at 2x input/cache and 1.5x output for the whole request. Reasoning cannot be set to none. Cataloged under openai-responses because tool calling requires the Responses API (Chat Completions works only without tools). Knowledge cutoff: April 2026.",
     maxInputTokens: 922000,
     maxOutputTokens: 128000,
     inputTokenCost: 2,
@@ -1273,19 +1310,19 @@ export const textModels = [
   {
     type: "text",
     modelName: "gpt-5.6-sol",
-    description: "GPT-5.6 Sol is the flagship model of the GPT-5.6 family for the most complex coding and agentic tasks. 1M context window (maximum input 922K tokens). Standard pricing for ≤272K tokens, 2x input/1.5x output for >272K. Reflects the August 21, 2026 promotional price cut (input $5→$4, output $30→$20); OpenAI's pricing page says the promotional pricing ends November 30, 2026, but does not state the rates after that. Cache writes are priced at the 30-minute tier (1.25x input, $5/1M); 12-hour writes are $10/1M. Knowledge cutoff: February 2026.",
+    description: "GPT-5.6 Sol is the flagship model of the GPT-5.6 family for the most complex coding and agentic tasks. 1M context window (maximum input 922K tokens). Standard pricing for ≤272K tokens, 2x input/1.5x output for >272K. The August 21, 2026 promotional price cut ended November 30, 2026, restoring $5 input / $30 output per 1M. Cache writes are priced at the 30-minute tier (1.25x input, $6.25/1M); 12-hour writes are $12.50/1M. Knowledge cutoff: February 2026.",
     maxInputTokens: 922000,
     maxOutputTokens: 128000,
-    inputTokenCost: 4,
-    cachedInputTokenCost: 0.4,
-    cacheCreationInputTokenCost: 5,
-    outputTokenCost: 20,
+    inputTokenCost: 5,
+    cachedInputTokenCost: 0.5,
+    cacheCreationInputTokenCost: 6.25,
+    outputTokenCost: 30,
     outputTokensPerSecond: 109,
     longContext: {
-      inputTokenCost: 8,
-      cachedInputTokenCost: 0.8,
-      cacheCreationInputTokenCost: 10,
-      outputTokenCost: 30,
+      inputTokenCost: 10,
+      cachedInputTokenCost: 1,
+      cacheCreationInputTokenCost: 12.5,
+      outputTokenCost: 45,
       thresholdTokens: 272000,
     },
     reasoning: {
@@ -1387,21 +1424,15 @@ export const textModels = [
   {
     type: "text",
     modelName: "gemini-4-argon",
-    description: "Google's flagship model (GA October 13, 2026). 1M context window (a unified input and output limit), 64K output per synchronous request by default (up to 1,048,576 with long decode); maxInputTokens leaves room for a full 64K output. Introductory pricing $2.00 input (all modalities) / $10.00 output / $0.10 cache read per 1M through November 30, 2026 ($4.00 / $20.00 / $0.20 from December 1, 2026, recorded in priceChange). Implicit caching only; explicit caching is not supported. No long-context tier. Thinking levels low/medium/high — `minimal` and `thinking_budget` return a 400. temperature/top_p/top_k are ignored.",
+    description: "DEPRECATED December 1, 2026: shuts down December 15, 2026, after which requests route to gemini-4-carbon at the same rates. GA October 13, 2026. 1M context window (a unified input and output limit), 64K output per synchronous request by default (up to 1,048,576 with long decode); maxInputTokens leaves room for a full 64K output. $4.00 input (all modalities) / $20.00 output / $0.20 cache read per 1M since December 1, 2026. Implicit caching only; explicit caching is not supported. No long-context tier. Thinking levels low/medium/high — `minimal` and `thinking_budget` return a 400. temperature/top_p/top_k are ignored.",
+    disabled: true,
     maxInputTokens: 983040,
     maxOutputTokens: 65536,
-    inputTokenCost: 2,
-    cachedInputTokenCost: 0.1,
-    outputTokenCost: 10,
+    inputTokenCost: 4,
+    cachedInputTokenCost: 0.2,
+    outputTokenCost: 20,
     outputTokensPerSecond: 68,
-    inputAudioTokenCost: 2,
-    priceChange: {
-      date: "2026-12-01",
-      inputTokenCost: 4,
-      cachedInputTokenCost: 0.2,
-      outputTokenCost: 20,
-      inputAudioTokenCost: 4,
-    },
+    inputAudioTokenCost: 4,
     reasoning: {
       levels: ["low", "medium", "high"],
       defaultLevel: "medium",
@@ -1425,21 +1456,14 @@ export const textModels = [
   {
     type: "text",
     modelName: "gemini-4-carbon",
-    description: "Google's most capable reasoning model (GA November 10, 2026). 1M context window (a unified input and output limit), 64K output per synchronous request by default (up to 1,048,576 with long decode); maxInputTokens leaves room for a full 64K output. Introductory pricing $2.00 input (all modalities) / $10.00 output / $0.10 cache read per 1M through November 30, 2026 ($4.00 / $20.00 / $0.20 from December 1, 2026, recorded in priceChange). Paid tier only. Implicit caching only; explicit caching is not supported. No long-context tier. Thinking levels low/medium/high (default medium) — `minimal` is not supported. temperature/top_p/top_k are ignored.",
+    description: "Google's most capable reasoning model (GA November 10, 2026). 1M context window (a unified input and output limit), 64K output per synchronous request by default (up to 1,048,576 with long decode); maxInputTokens leaves room for a full 64K output. $4.00 input (all modalities) / $20.00 output / $0.20 cache read per 1M since December 1, 2026. Paid tier only. Implicit caching only; explicit caching is not supported. No long-context tier. Thinking levels low/medium/high (default medium) — `minimal` is not supported. temperature/top_p/top_k are ignored.",
     maxInputTokens: 983040,
     maxOutputTokens: 65536,
-    inputTokenCost: 2,
-    cachedInputTokenCost: 0.1,
-    outputTokenCost: 10,
+    inputTokenCost: 4,
+    cachedInputTokenCost: 0.2,
+    outputTokenCost: 20,
     outputTokensPerSecond: 58,
-    inputAudioTokenCost: 2,
-    priceChange: {
-      date: "2026-12-01",
-      inputTokenCost: 4,
-      cachedInputTokenCost: 0.2,
-      outputTokenCost: 20,
-      inputAudioTokenCost: 4,
-    },
+    inputAudioTokenCost: 4,
     reasoning: {
       levels: ["low", "medium", "high"],
       defaultLevel: "medium",
@@ -1847,18 +1871,21 @@ export const textModels = [
   {
     type: "text",
     modelName: "gemini-2.5-pro",
-    description: "High-performance Gemini 2.5 model with 1M context window. Adaptive thinking for complex reasoning and coding. Standard pricing for ≤200k tokens ($1.25 input/$10.00 output), higher rates for >200k tokens ($2.50 input/$15.00 output). Batch API: 50% discount. DEPRECATED November 2, 2026: from December 1, 2026, requests to gemini-2.5-pro are routed to gemini-3.8-flash and billed at gemini-3.8-flash rates, with breaking changes (function calling, thought_signature validation, removed sampling parameters). The cost fields here keep 2.5 Pro's rates, so estimates for routed requests will be too high; call gemini-3.8-flash directly instead.",
+    description: "DEPRECATED: since December 1, 2026, requests to gemini-2.5-pro are routed to gemini-3.8-flash and billed at its rates, with breaking changes (function calling, thought_signature validation, removed sampling parameters). Introductory pricing $0.75 input (all modalities) / $3.75 output / $0.075 cache read per 1M through December 31, 2026 ($1.50 / $7.50 / $0.15 from January 1, 2027, recorded in priceChange). No long-context tier. Call gemini-3.8-flash directly.",
+    disabled: true,
     maxInputTokens: 1048576,
     maxOutputTokens: 65536,
-    inputTokenCost: 1.25,
-    cachedInputTokenCost: 0.125,
-    outputTokenCost: 10,
+    inputTokenCost: 0.75,
+    cachedInputTokenCost: 0.075,
+    outputTokenCost: 3.75,
     outputTokensPerSecond: 118,
-    longContext: {
-      inputTokenCost: 2.5,
-      cachedInputTokenCost: 0.25,
-      outputTokenCost: 15,
-      thresholdTokens: 200000,
+    inputAudioTokenCost: 0.75,
+    priceChange: {
+      date: "2027-01-01",
+      inputTokenCost: 1.5,
+      cachedInputTokenCost: 0.15,
+      outputTokenCost: 7.5,
+      inputAudioTokenCost: 1.5,
     },
     reasoning: {
       canDisable: false,
@@ -1881,21 +1908,15 @@ export const textModels = [
   {
     type: "text",
     modelName: "gemini-2.5-flash",
-    description: "Balanced Gemini 2.5 model with excellent performance-to-cost ratio. Lightning-fast with controllable thinking budgets. 1M context window. Context caching available for up to 75% cost reduction. DEPRECATED November 2, 2026: from December 1, 2026, requests to gemini-2.5-flash are routed to gemini-3.5-flash-lite and billed at its rates (recorded in priceChange).",
+    description: "Balanced Gemini 2.5 model with excellent performance-to-cost ratio. Lightning-fast with controllable thinking budgets. 1M context window. Context caching available for up to 75% cost reduction. DEPRECATED: since December 1, 2026, requests to gemini-2.5-flash are routed to gemini-3.5-flash-lite and billed at its rates ($0.30 input, audio included / $2.50 output / $0.03 cache read per 1M).",
+    disabled: true,
     maxInputTokens: 1048576,
     maxOutputTokens: 65536,
     inputTokenCost: 0.3,
     cachedInputTokenCost: 0.03,
     outputTokenCost: 2.5,
     outputTokensPerSecond: 208,
-    inputAudioTokenCost: 1,
-    priceChange: {
-      date: "2026-12-01",
-      inputTokenCost: 0.3,
-      cachedInputTokenCost: 0.03,
-      outputTokenCost: 2.5,
-      inputAudioTokenCost: 0.3,
-    },
+    inputAudioTokenCost: 0.3,
     reasoning: {
       canDisable: true,
       outputsThinking: true,
@@ -2542,7 +2563,8 @@ export const textModels = [
   {
     type: "text",
     modelName: "claude-sonnet-4-5",
-    description: "Claude Sonnet 4.5 — earlier Sonnet generation. Deprecated 2026-09-30; retires November 30, 2026. Migrate to claude-sonnet-5-5.",
+    description: "Claude Sonnet 4.5 — earlier Sonnet generation. Retired November 30, 2026 on the Claude API (deprecated 2026-09-30). Use claude-sonnet-5-5.",
+    disabled: true,
     maxInputTokens: 200000,
     maxOutputTokens: 64000,
     inputTokenCost: 3,
@@ -2571,7 +2593,8 @@ export const textModels = [
   {
     type: "text",
     modelName: "gpt-5-pro",
-    description: "GPT-5 Pro uses more compute for complex reasoning tasks. Available via the Responses API. Scheduled shutdown December 11, 2026 (announced 2026-06-11); migrate to gpt-6.1-sol with `reasoning.mode: pro` in the Responses API.",
+    description: "GPT-5 Pro uses more compute for complex reasoning tasks. Available via the Responses API. Shuts down December 11, 2026 (announced 2026-06-11); migrate to gpt-6.2-sol with `reasoning.mode: pro` in the Responses API.",
+    disabled: true,
     maxInputTokens: 400000,
     maxOutputTokens: 272000,
     inputTokenCost: 15,
@@ -2601,6 +2624,7 @@ export const textModels = [
     modelName: "gpt-audio-1.5",
     description: "OpenAI GA audio chat model (Chat Completions). Text+audio in, text+audio out.",
     provider: "openai",
+    knowledge: "2024-09-30",
     modalities: { input: ["text", "audio"], output: ["text", "audio"] },
     inputTokenCost: 2.5,
     outputTokenCost: 10,
@@ -2718,7 +2742,7 @@ export const imageModels = [
     modelName: "gemini-3.1-flash-image-preview",
     provider: "google",
     description:
-      "DEPRECATED: Preview version, shut down June 25, 2026. Use gemini-nano-banana-2.1 instead.",
+      "DEPRECATED: Preview version, shut down June 25, 2026. Use gemini-nano-banana-3 instead.",
     costPerImage: 0.067,
     disabled: true,
   },
@@ -2727,7 +2751,7 @@ export const imageModels = [
     modelName: "gemini-3.1-flash-image",
     provider: "google",
     description:
-      "Deprecated October 6, 2026 (no shutdown date announced); replaced by gemini-nano-banana-2.1. Fast image generation with Gemini 3.1 Flash (GA). Supports resolutions from 512px to 4096px. ~$0.045/image at 512px, $0.067 at 1K, $0.101 at 2K, $0.151 at 4K; text/image input $0.50/1M, text/thinking output $3/1M, image output $60/1M.",
+      "Deprecated October 6, 2026 (no shutdown date announced); replaced by gemini-nano-banana-3. Fast image generation with Gemini 3.1 Flash (GA). Supports resolutions from 512px to 4096px. ~$0.045/image at 512px, $0.067 at 1K, $0.101 at 2K, $0.151 at 4K; text/image input $0.50/1M, text/thinking output $3/1M, image output $60/1M.",
     costPerImage: 0.067,
     inputTokenCost: 0.5,
     outputTokenCost: 3,
@@ -2750,6 +2774,17 @@ export const imageModels = [
     provider: "google",
     description:
       "Nano Banana 2.1 (GA 2026-10-06), replacing gemini-3.1-flash-image. Text, image, video and PDF in; image and text out. Thinking levels minimal/medium (default)/high. $0.0336/image at 1K, $0.0504 at 2K, $0.113 at 4K; input $1.50/1M, text/thinking output $7.50/1M, image output $30/1M. 131K input / 32K output tokens.",
+    costPerImage: 0.0336,
+    inputTokenCost: 1.5,
+    outputTokenCost: 7.5,
+    outputImageTokenCost: 30,
+  },
+  {
+    type: "image",
+    modelName: "gemini-nano-banana-3",
+    provider: "google",
+    description:
+      "Nano Banana 3 (GA 2026-12-08). Text, image and video in; image and text out. Thinking levels minimal/medium (default)/high. $0.0336/image at 1K, $0.0504 at 2K, $0.113 at 4K, $0.3402 at 8K; input $1.50/1M, text/thinking output $7.50/1M, image output $30/1M. No context caching, function calling or structured output. 131K input / 65K output tokens.",
     costPerImage: 0.0336,
     inputTokenCost: 1.5,
     outputTokenCost: 7.5,
@@ -2893,10 +2928,18 @@ export const decisionModels: DecisionModel[] = [
   },
   {
     type: "decision",
+    modelName: "liquid/d1.3-ultra",
+    provider: "openrouter",
+    description:
+      "d1.3-ultra, Liquid AI's most capable omnimodal decision model, through OpenRouter.",
+    inputTokenCost: 0.042,
+  },
+  {
+    type: "decision",
     modelName: "liquid/d1.2-ultra",
     provider: "openrouter",
     description:
-      "d1.2-ultra, Liquid AI's most capable omnimodal decision model, through OpenRouter.",
+      "d1.2-ultra, a Liquid AI omnimodal decision model, through OpenRouter. Expires December 11, 2026; use liquid/d1.3-ultra.",
     inputTokenCost: 0.042,
   },
   {
@@ -2912,16 +2955,16 @@ export const decisionModels: DecisionModel[] = [
     modelName: "heygen/heygen-decision-1-turbo",
     provider: "openrouter",
     description:
-      "HeyGen Decision 1 Turbo, the lower-cost variant of HeyGen Decision 1 (text, images, and video), through OpenRouter. Listed at a discounted $0.042 per 1M input tokens (about 53% off $0.09) as of 2026-11-28.",
-    inputTokenCost: 0.042,
+      "HeyGen Decision 1 Turbo, the lower-cost variant of HeyGen Decision 1 (text, images, and video), through OpenRouter.",
+    inputTokenCost: 0.09,
   },
   {
     type: "decision",
     modelName: "heygen/heygen-decision-1",
     provider: "openrouter",
     description:
-      "HeyGen Decision 1, HeyGen's decision model over text, images, and video, through OpenRouter. Listed at a discounted $0.07 per 1M input tokens (50% off $0.14) as of 2026-11-28.",
-    inputTokenCost: 0.07,
+      "HeyGen Decision 1, HeyGen's decision model over text, images, and video, through OpenRouter.",
+    inputTokenCost: 0.14,
   },
   {
     type: "decision",
@@ -3048,7 +3091,7 @@ export const decisionModels: DecisionModel[] = [
     modelName: "nace-ai/drex-v2.0",
     provider: "openrouter",
     description:
-      "Drex v2.0, Nace.AI's 35B mixture-of-experts decision model (3B active), through OpenRouter.",
+      "Drex v2.0, Nace.AI's 35B mixture-of-experts decision model (3B active), through OpenRouter. Expires December 15, 2026.",
     inputTokenCost: 0.06,
   },
   {
@@ -3064,7 +3107,7 @@ export const decisionModels: DecisionModel[] = [
     modelName: "nace-ai/drex-v1.5",
     provider: "openrouter",
     description:
-      "Drex v1.5, a 9B decision model from Nace.AI, through OpenRouter.",
+      "Drex v1.5, a 9B decision model from Nace.AI, through OpenRouter. Expires December 15, 2026.",
     inputTokenCost: 0.04,
   },
   {
@@ -3105,7 +3148,15 @@ export const decisionModels: DecisionModel[] = [
     provider: "openrouter",
     description:
       "Clef, Cloudflare's open-source 27B multimodal decision model (Qwen3.8-27B), through OpenRouter.",
-    inputTokenCost: 0.192,
+    inputTokenCost: 0.24,
+  },
+  {
+    type: "decision",
+    modelName: "cloudflare/clairic",
+    provider: "openrouter",
+    description:
+      "Clairic, Cloudflare's System One-style extraction model, through OpenRouter.",
+    inputTokenCost: 0.1,
   },
   {
     type: "decision",
@@ -3262,17 +3313,15 @@ export const hostedTools: HostedTool[] = [
     name: "maps_grounding",
     provider: "google",
     category: "maps_grounding",
-    description: "Grounding with Google Maps (Gemini 4, Gemini 3 and Gemini 2.5).",
+    description: "Grounding with Google Maps (Gemini 4, Gemini 3 and Gemini 2.5 Flash-Lite).",
     providerToolId: "google_maps",
-    models: ["gemini-4-carbon", "gemini-4-argon", "gemini-4-neon", "gemini-4-hydrogen", "gemini-3.1-pro-preview", "gemini-3-flash-preview", "gemini-3.6-flash", "gemini-3.8-flash", "gemini-3.1-flash-lite", "gemini-3.5-flash-lite", "gemini-2.5-pro", "gemini-2.5-flash", "gemini-2.5-flash-lite"],
+    models: ["gemini-4-carbon", "gemini-4-argon", "gemini-4-neon", "gemini-4-hydrogen", "gemini-3.1-pro-preview", "gemini-3-flash-preview", "gemini-3.6-flash", "gemini-3.8-flash", "gemini-3.1-flash-lite", "gemini-3.5-flash-lite", "gemini-2.5-flash-lite"],
     pricing: {
       unit: "per_call",
       amount: 0.014,
       freeAllowance: "5,000 grounded prompts/month (Gemini 3 and newer)",
       note: "$14 per 1,000 search queries on Gemini 3 and newer models.",
       perModel: {
-        "gemini-2.5-pro": { amount: 0.025, freeAllowance: "10,000/day", note: "$25 per 1,000 grounded prompts (Gemini 2.5)." },
-        "gemini-2.5-flash": { amount: 0.025, freeAllowance: "1,500/day", note: "$25 per 1,000 grounded prompts (Gemini 2.5)." },
         "gemini-2.5-flash-lite": { amount: 0.025, freeAllowance: "1,500/day", note: "$25 per 1,000 grounded prompts (Gemini 2.5)." },
       },
     },

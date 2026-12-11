@@ -34,6 +34,7 @@ import { WEB_SEARCH, webSearchResult, applyHostedToolCost } from "../util/hosted
 import { Model } from "../model.js";
 import { userMessage } from "../classes/message/index.js";
 import type { Message } from "../classes/message/index.js";
+import { createGoogleClient } from "../util/googleClient.js";
 
 export type SmolGoogleConfig = SmolConfig;
 
@@ -274,7 +275,7 @@ export class SmolGoogle extends BaseClient implements SmolClient {
     if (!apiKey) {
       throw new Error("Google API key is required for SmolGoogle client.");
     }
-    this.client = new GoogleGenAI({ apiKey });
+    this.client = createGoogleClient(apiKey);
     this.logger = getLogger();
     this.model = new Model(config.model, config.provider, config.modelData);
   }

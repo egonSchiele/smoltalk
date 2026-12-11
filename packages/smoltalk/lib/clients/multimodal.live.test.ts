@@ -11,7 +11,7 @@ const PNG_64x64_BASE64 =
 const cases = [
   { model: "gpt-4o", key: process.env.OPENAI_API_KEY },
   { model: "gemini-2.5-flash", key: process.env.GEMINI_API_KEY },
-  { model: "claude-sonnet-4-5", key: process.env.ANTHROPIC_API_KEY },
+  { model: "claude-sonnet-5-5", key: process.env.ANTHROPIC_API_KEY },
 ];
 
 describe("multimodal live", () => {
