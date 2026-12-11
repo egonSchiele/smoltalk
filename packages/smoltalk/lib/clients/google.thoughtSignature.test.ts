@@ -390,9 +390,10 @@ describe("Google: a function call with no thought signature", () => {
   it("adds no signature to a message without tool calls", () => {
     const textOnly: any = new AssistantMessage("hello").toGoogleMessage();
     const empty: any = new AssistantMessage(null).toGoogleMessage();
-    for (const part of [...textOnly.parts, ...empty.parts]) {
+    for (const part of textOnly.parts) {
       expect(part).not.toHaveProperty("thoughtSignature");
     }
+    expect(empty.parts).toEqual([]);
   });
 
   it("never stores the placeholder on the message", () => {

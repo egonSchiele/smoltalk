@@ -295,10 +295,11 @@ export class AssistantMessage extends BaseMessage implements MessageClass {
         const part = tc.toGoogle();
         if (first && !part.thoughtSignature) {
           // Gemini refuses a model turn whose first function call has no
-          // signature. A Gemini reply sometimes reaches us with none, and a call
-          // another provider made never has one. Google's documented placeholder
-          // passes validation. Gemini checks only the current turn; older turns
-          // get it too, which is harmless.
+          // signature. smoltalk's parsed Gemini reply sometimes has none (the
+          // signature may have come on a text part, which the parser drops),
+          // and a call another provider made never has one. Google's documented
+          // placeholder passes validation. Gemini checks only the current turn;
+          // older turns get it too, which is harmless.
           // https://ai.google.dev/gemini-api/docs/thought-signatures
           part.thoughtSignature = SKIP_THOUGHT_SIGNATURE;
         }
