@@ -8,6 +8,8 @@ Smoltalk exposes a common API to different LLM providers, with built-in cost tra
 pnpm install smoltalk
 ```
 
+Smoltalk needs Node 22 or later, as the OpenAI and Google SDKs it uses do.
+
 ## Hello world example
 
 ```typescript

@@ -54,6 +54,9 @@
   ],
   "author": "Aditya Bhargava",
   "license": "ISC",
+  "engines": {
+    "node": ">=22"
+  },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.19.0",
     "@google/genai": "^3.9.0",
