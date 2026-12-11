@@ -7,6 +7,8 @@ import { resolveApiKey } from "./util/provider.js";
 import { openaiFileProvider } from "./files/openai.js";
 import { anthropicFileProvider } from "./files/anthropic.js";
 import { googleFileProvider } from "./files/google.js";
+import { extensionForMime, extensionMatchesMime } from "./util/mime.js";
+import { fileExtension } from "./util/fileExtension.js";
 
 /** Default cap on a resolved upload's size. Callers can raise it via opts.maxBytes. */
 export const DEFAULT_UPLOAD_BYTES = 100 * 1024 * 1024;
@@ -37,7 +39,8 @@ export type UploadFileOptions = {
 
 export type FileProviderContext = {
   apiKey: string;
-  filename?: string;
+  /** The name to upload under. {@link uploadFile} always sets it. */
+  filename: string;
 };
 
 export type FileProvider = {
@@ -76,6 +79,57 @@ function selectProvider(provider: string): { impl: FileProvider; builtin: boolea
   return null;
 }
 
+/** The last segment of a path or URL path, or undefined when it is empty. */
+function lastSegment(path: string): string | undefined {
+  const slash = Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"));
+  const segment = path.slice(slash + 1);
+  if (segment === "") {
+    return undefined;
+  }
+  return segment;
+}
+
+/**
+ * The name a URL gives its file, decoded, or undefined when it gives none.
+ * A slash decoded from "%2F" or "%5C" becomes "_", so the name stays a plain
+ * file name.
+ */
+function urlFilename(url: string): string | undefined {
+  try {
+    const segment = lastSegment(new URL(url).pathname);
+    if (segment === undefined) {
+      return undefined;
+    }
+    return decodeURIComponent(segment).replace(/[/\\]/g, "_");
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The name to upload a file under: the caller's, else the source's own, else
+ * "upload". A name whose extension does not stand for the MIME type gets the
+ * MIME type's added ("upload.pdf", "2401.12345.pdf"), because OpenAI refuses
+ * to read an uploaded file whose extension it does not know.
+ */
+function uploadFilename(source: BlobRef, filename: string | undefined, mimeType: string): string {
+  let name = filename;
+  if (name === undefined && source.kind === "path") {
+    name = lastSegment(source.path);
+  }
+  if (name === undefined && source.kind === "url") {
+    name = urlFilename(source.url);
+  }
+  if (name === undefined) {
+    name = "upload";
+  }
+  const wanted = extensionForMime(mimeType);
+  if (wanted !== "" && !extensionMatchesMime(fileExtension(name), mimeType)) {
+    name += wanted;
+  }
+  return name;
+}
+
 export async function uploadFile(
   source: BlobRef,
   opts: UploadFileOptions,
@@ -101,7 +155,8 @@ export async function uploadFile(
   if (sel.builtin && !apiKey) {
     return failure(`No API key for provider "${opts.provider}". Set config.apiKey or the provider's env var.`);
   }
-  return sel.impl.upload(loaded.data, mimeType, { apiKey: apiKey ?? "", filename: opts.filename });
+  const filename = uploadFilename(source, opts.filename, mimeType);
+  return sel.impl.upload(loaded.data, mimeType, { apiKey: apiKey ?? "", filename });
 }
 
 export async function deleteFile(

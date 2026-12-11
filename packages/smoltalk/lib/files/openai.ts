@@ -14,7 +14,7 @@ class OpenAIFileProvider extends BaseFileProvider {
 
   protected async doUpload(data: Uint8Array, mimeType: string, ctx: FileProviderContext): Promise<ProviderFileRef> {
     const client = new OpenAI({ dangerouslyAllowBrowser: true, apiKey: ctx.apiKey });
-    const file = await toFile(data, ctx.filename ?? "upload", { type: mimeType });
+    const file = await toFile(data, ctx.filename, { type: mimeType });
     // S5: the mapper below is trivial and won't throw post-create, so no orphan
     // is left here; a provider whose mapper does real work should best-effort delete.
     const created = await client.files.create({ file, purpose: "user_data" });

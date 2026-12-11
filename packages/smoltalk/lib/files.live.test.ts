@@ -4,9 +4,10 @@ import { uploadFile, deleteFile } from "./files.js";
 import { textSync } from "./functions.js";
 import { userMessage, filePart, imagePart } from "./classes/message/index.js";
 
-// A small valid PDF and a 1x1 PNG, inlined so no binary fixtures are needed.
+// A small valid PDF and a 64x64 PNG, inlined so no binary fixtures are needed.
+// OpenAI and Anthropic both refuse a 1x1 PNG as "not a valid image".
 const PDF = new Uint8Array(Buffer.from("JVBERi0xLjQKJfCflqQKMSAwIG9iago8PC9UeXBlL0NhdGFsb2cvUGFnZXMgMiAwIFI+PgplbmRvYmoKMiAwIG9iago8PC9UeXBlL1BhZ2VzL0tpZHNbMyAwIFJdL0NvdW50IDE+PgplbmRvYmoKMyAwIG9iago8PC9UeXBlL1BhZ2UvUGFyZW50IDIgMCBSL01lZGlhQm94WzAgMCAyMDAgMjAwXT4+CmVuZG9iagp0cmFpbGVyPDwvUm9vdCAxIDAgUj4+", "base64"));
-const PNG = new Uint8Array(Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64"));
+const PNG = new Uint8Array(Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAk0lEQVR4nO3PsQ2AABDDQMZh/3lYg54FSEFlLPn1pYvccY+7zvP1/9YffxsUgB4UgB4UgB70GWAZuvoAdB+A7gPQvR9gGbr6AHQfgO4D0L0fYBm6+gB0H4DuA9C9H2AZuvoAdB+A7gPQvR9gGbr6AHQfgO4D0L0fYBm6+gB0H4DuA9C9H2AZuvoAdB+A7gPQvR7wAIuiWeEFLZN7AAAAAElFTkSuQmCC", "base64"));
 
 const cases = [
   { provider: "openai", model: "gpt-4o", callProvider: "openai-responses", key: process.env.OPENAI_API_KEY },

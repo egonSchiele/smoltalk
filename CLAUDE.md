@@ -330,6 +330,13 @@ retention window (a cached ref can 404 later), Google auto-expires ~48 h
 bytes directly, avoiding the ~1.3× base64 round-trip that inline attachments
 (bytes → base64 → provider) pay. Default size cap 100 MB (`opts.maxBytes`).
 
+**Filename:** `uploadFile` sends `opts.filename`, else the path's or URL's
+last segment, else `upload`. When the name's extension does not stand for
+the MIME type (`extensionMatchesMime` in `lib/util/mime.ts`), the MIME type's
+extension is added: `upload.pdf`, and `2401.12345.pdf` for an arXiv link.
+OpenAI accepts an upload whose extension it does not know, then refuses to
+read it in a request ("Expected ... file type to be a supported format ...").
+
 **Security:** `{ kind: "path" }` reads any process-readable file and
 `{ kind: "url" }` fetches arbitrary http(s) URLs — do not pass untrusted paths
 or URLs. See `lib/files.ts` and `docs/superpowers/specs/2026-06-30-files-api-design.md`.
