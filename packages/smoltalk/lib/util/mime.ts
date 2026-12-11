@@ -56,6 +56,37 @@ export function canonicalizeMime(mime: string): string {
   return mime.split(";")[0].trim().toLowerCase();
 }
 
+// Document types a Files API accepts that smoltalk never infers from a path.
+// Used only to name an upload, so they stay out of EXT_TO_MIME.
+const UPLOAD_ONLY_MIME_TO_EXT: Record<string, string> = {
+  "text/plain": ".txt",
+  "text/csv": ".csv",
+  "text/markdown": ".md",
+  "text/html": ".html",
+  "application/json": ".json",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document": ".docx",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": ".xlsx",
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation": ".pptx",
+};
+
+/** The usual extension (with its dot) for a MIME string, or "" when unknown. */
+export function extensionForMime(mime: string): string {
+  const audio = audioFormatForMime(mime);
+  if (audio !== null) {
+    return `.${audio.extension}`;
+  }
+  const canonical = canonicalizeMime(mime);
+  for (const [extension, mimeType] of Object.entries(IMAGE_AND_DOCUMENT_EXT_TO_MIME)) {
+    if (mimeType === canonical) {
+      return extension;
+    }
+  }
+  if (Object.hasOwn(UPLOAD_ONLY_MIME_TO_EXT, canonical)) {
+    return UPLOAD_ONLY_MIME_TO_EXT[canonical];
+  }
+  return "";
+}
+
 /** The audio format a MIME string identifies, or null when unrecognized. */
 export function audioFormatForMime(mime: string): AudioFormat | null {
   const canonical = canonicalizeMime(mime);

@@ -1,4 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
 import { uploadFile, deleteFile, registerFileProvider, _resetForTests } from "./files.js";
 
 const okProvider = {
@@ -66,5 +69,56 @@ describe("files dispatch", () => {
     expect((await deleteFile({ kind: "providerFile", provider: "ollama", id: "x" })).success).toBe(false);
     expect((await deleteFile({ kind: "providerFile", provider: "fake", id: "F1" })).success).toBe(true);
     expect(okProvider.delete).toHaveBeenCalled();
+  });
+});
+
+// OpenAI refuses to read an uploaded file whose name has no extension, so
+// uploadFile always gives the provider a name that has one when it can.
+describe("uploadFile filename", () => {
+  beforeEach(() => { _resetForTests(); registerFileProvider("fake", okProvider); });
+  afterEach(() => { vi.clearAllMocks(); vi.restoreAllMocks(); });
+
+  async function nameSent(source: any, opts: Record<string, unknown> = {}): Promise<string | undefined> {
+    const res = await uploadFile(source, { provider: "fake", ...opts });
+    expect(res.success).toBe(true);
+    return okProvider.upload.mock.calls[0][2].filename;
+  }
+
+  it("names bytes with no filename after their MIME type", async () => {
+    expect(await nameSent({ kind: "bytes", data: new Uint8Array([1]), mimeType: "application/pdf" })).toBe("upload.pdf");
+    vi.clearAllMocks();
+    expect(await nameSent({ kind: "base64", base64: "AAA", mimeType: "image/jpeg" })).toBe("upload.jpg");
+    vi.clearAllMocks();
+    expect(await nameSent({ kind: "base64", base64: "AAA", mimeType: "text/plain; charset=utf-8" })).toBe("upload.txt");
+  });
+
+  it("keeps a filename that has an extension", async () => {
+    expect(await nameSent({ kind: "bytes", data: new Uint8Array([1]), mimeType: "application/pdf" }, { filename: "q3.pdf" })).toBe("q3.pdf");
+  });
+
+  it("adds the extension to a filename that has none", async () => {
+    expect(await nameSent({ kind: "bytes", data: new Uint8Array([1]), mimeType: "text/csv" }, { filename: "sales" })).toBe("sales.csv");
+  });
+
+  it("uses a path's file name", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "smoltalk-upload-"));
+    const path = join(dir, "report.pdf");
+    writeFileSync(path, new Uint8Array([1]));
+    try {
+      expect(await nameSent({ kind: "path", path })).toBe("report.pdf");
+    } finally {
+      rmSync(dir, { recursive: true });
+    }
+  });
+
+  it("uses a URL's last path segment", async () => {
+    vi.spyOn(global, "fetch").mockResolvedValueOnce(
+      new Response(new Uint8Array([1]), { headers: { "content-type": "application/pdf" } }),
+    );
+    expect(await nameSent({ kind: "url", url: "https://example.com/docs/q3%20report?x=1" })).toBe("q3 report.pdf");
+  });
+
+  it("leaves the name alone when the MIME type has no known extension", async () => {
+    expect(await nameSent({ kind: "bytes", data: new Uint8Array([1]), mimeType: "application/x-unknown" })).toBe("upload");
   });
 });

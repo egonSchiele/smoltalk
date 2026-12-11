@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { AUDIO_FORMATS, EXT_TO_MIME, canonicalizeMime, audioFormatForMime } from "./mime.js";
+import { AUDIO_FORMATS, EXT_TO_MIME, canonicalizeMime, audioFormatForMime, extensionForMime } from "./mime.js";
 
 describe("canonicalizeMime", () => {
   it("strips codec parameters and lowercases", () => {
@@ -44,5 +44,30 @@ describe("EXT_TO_MIME", () => {
     expect(audioFormatForMime("audio/aac")?.mimeType).toBe("audio/aac");
     expect(audioFormatForMime("audio/aiff")?.mimeType).toBe("audio/aiff");
     expect(audioFormatForMime("audio/x-aiff")?.mimeType).toBe("audio/aiff");
+  });
+});
+
+describe("extensionForMime", () => {
+  it("gives the usual extension for images, PDF, audio and documents", () => {
+    expect(extensionForMime("image/png")).toBe(".png");
+    expect(extensionForMime("image/jpeg")).toBe(".jpg");
+    expect(extensionForMime("application/pdf")).toBe(".pdf");
+    expect(extensionForMime("audio/mpeg")).toBe(".mp3");
+    expect(extensionForMime("application/json")).toBe(".json");
+  });
+
+  it("accepts alias, parameterized and upper-case MIME strings", () => {
+    expect(extensionForMime("audio/x-wav")).toBe(".wav");
+    expect(extensionForMime("audio/webm;codecs=opus")).toBe(".webm");
+    expect(extensionForMime("APPLICATION/PDF")).toBe(".pdf");
+  });
+
+  it("returns an empty string for an unknown type", () => {
+    expect(extensionForMime("application/x-unknown")).toBe("");
+    expect(extensionForMime("toString")).toBe("");
+  });
+
+  it("does not add the document types to path inference", () => {
+    expect(EXT_TO_MIME[".txt"]).toBeUndefined();
   });
 });
