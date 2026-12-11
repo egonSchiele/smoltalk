@@ -34,6 +34,9 @@ import {
   type ReplayTarget,
 } from "../../util/reasoning.js";
 
+/** Google's documented stand-in for a missing thought signature. */
+const SKIP_THOUGHT_SIGNATURE = "skip_thought_signature_validator";
+
 export const AssistantMessageJSONSchema = z.object({
   role: z.literal("assistant"),
   content: z.union([z.string(), z.array(TextPartSchema), z.null()]),
@@ -287,8 +290,20 @@ export class AssistantMessage extends BaseMessage implements MessageClass {
       parts.push({ text: this.content });
     }
     if (this.toolCalls) {
+      let first = true;
       for (const tc of this.toolCalls) {
-        parts.push(tc.toGoogle());
+        const part = tc.toGoogle();
+        if (first && !part.thoughtSignature) {
+          // Gemini refuses a model turn whose first function call has no
+          // signature. A Gemini reply sometimes reaches us with none, and a call
+          // another provider made never has one. Google's documented placeholder
+          // passes validation. Gemini checks only the current turn; older turns
+          // get it too, which is harmless.
+          // https://ai.google.dev/gemini-api/docs/thought-signatures
+          part.thoughtSignature = SKIP_THOUGHT_SIGNATURE;
+        }
+        first = false;
+        parts.push(part);
       }
     }
     return { role: "model", parts };

@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { z } from "zod";
 import { SmolGoogle } from "./google.js";
 import { ToolCall } from "../classes/ToolCall.js";
-import { AssistantMessage } from "../classes/message/index.js";
+import { AssistantMessage, toolMessage, userMessage } from "../classes/message/index.js";
 
 function makeClient() {
   return new SmolGoogle({
@@ -332,5 +332,88 @@ describe("Google: thinking blocks and their provider", () => {
   it("an untagged thinking block is still sent to Google", () => {
     const message = new AssistantMessage("x", { thinkingBlocks: [{ text: "old", signature: "s" }] });
     expect(thoughtsIn(message.toGoogleMessage(google))).toHaveLength(1);
+  });
+});
+
+describe("Google: a function call with no thought signature", () => {
+  const PLACEHOLDER = "skip_thought_signature_validator";
+  const callParts = (content: any) => content.parts.filter((part: any) => part.functionCall);
+  const weatherCall = (city: string, thoughtSignature?: string) =>
+    new ToolCall("", "getWeather", { city }, { thoughtSignature });
+
+  it("gives the first call the placeholder and leaves the second alone", () => {
+    const message = new AssistantMessage("Checking both.", {
+      toolCalls: [weatherCall("Paris"), weatherCall("Rome")],
+    });
+    const [first, second] = callParts(message.toGoogleMessage());
+    expect(first.thoughtSignature).toBe(PLACEHOLDER);
+    expect(second).not.toHaveProperty("thoughtSignature");
+  });
+
+  it("keeps a real signature on the first call", () => {
+    const message = new AssistantMessage(null, {
+      toolCalls: [weatherCall("Paris", "SIG"), weatherCall("Rome")],
+    });
+    const [first, second] = callParts(message.toGoogleMessage());
+    expect(first.thoughtSignature).toBe("SIG");
+    expect(second).not.toHaveProperty("thoughtSignature");
+  });
+
+  it("keeps a real signature on a later call", () => {
+    const message = new AssistantMessage(null, {
+      toolCalls: [weatherCall("Paris"), weatherCall("Rome", "SIG")],
+    });
+    const [first, second] = callParts(message.toGoogleMessage());
+    expect(first.thoughtSignature).toBe(PLACEHOLDER);
+    expect(second.thoughtSignature).toBe("SIG");
+  });
+
+  it("leaves a thought part's own signature alone", () => {
+    const message = new AssistantMessage(null, {
+      thinkingBlocks: [{ text: "thinking", signature: "THOUGHT_SIG", provider: "google" }],
+      toolCalls: [weatherCall("Paris")],
+    });
+    const content: any = message.toGoogleMessage();
+    expect(content.parts[0]).toMatchObject({ thought: true, thoughtSignature: "THOUGHT_SIG" });
+    expect(callParts(content)[0].thoughtSignature).toBe(PLACEHOLDER);
+  });
+
+  it("treats an empty signature as missing", () => {
+    const message = new AssistantMessage(null, {
+      toolCalls: [weatherCall("Paris", ""), weatherCall("Rome", "")],
+    });
+    const [first, second] = callParts(message.toGoogleMessage());
+    expect(first.thoughtSignature).toBe(PLACEHOLDER);
+    expect(second).not.toHaveProperty("thoughtSignature");
+  });
+
+  it("adds no signature to a message without tool calls", () => {
+    const textOnly: any = new AssistantMessage("hello").toGoogleMessage();
+    const empty: any = new AssistantMessage(null).toGoogleMessage();
+    for (const part of [...textOnly.parts, ...empty.parts]) {
+      expect(part).not.toHaveProperty("thoughtSignature");
+    }
+  });
+
+  it("never stores the placeholder on the message", () => {
+    const message = new AssistantMessage(null, {
+      toolCalls: [weatherCall("Paris"), weatherCall("Rome")],
+    });
+    const before = message.toJSON();
+    message.toGoogleMessage();
+    expect(message.toolCalls?.map((call) => call.thoughtSignature)).toEqual([undefined, undefined]);
+    expect(message.toJSON()).toEqual(before);
+  });
+
+  it("puts the placeholder in the request the client builds", () => {
+    const req = (makeClient() as any).buildRequest({
+      model: "gemini-3-pro-preview",
+      messages: [
+        userMessage("What's the weather in Paris?"),
+        new AssistantMessage(null, { toolCalls: [weatherCall("Paris")] }),
+        toolMessage("18C, sunny", { tool_call_id: "", name: "getWeather" }),
+      ],
+    });
+    expect(callParts(req.contents[1])[0].thoughtSignature).toBe(PLACEHOLDER);
   });
 });
