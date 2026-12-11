@@ -29,12 +29,12 @@ const NEW_MODELS: Record<string, Partial<TextModel>> = {
   },
   "claude-opus-4-5": {
     provider: "anthropic",
-    description: "Claude Opus 4.5 — earlier Opus generation. Prefer claude-opus-4-8.",
+    description: "Claude Opus 4.5 — earlier Opus generation. Prefer claude-opus-5-5.",
     reasoning: { thinkingStyle: "budget", canDisable: true, outputsThinking: true, outputsSignatures: true },
   },
   "claude-sonnet-4-5": {
     provider: "anthropic",
-    description: "Claude Sonnet 4.5 — earlier Sonnet generation. Prefer claude-sonnet-4-6.",
+    description: "Claude Sonnet 4.5 — earlier Sonnet generation. Retired; use claude-sonnet-5-5.",
     reasoning: { thinkingStyle: "budget", canDisable: true, outputsThinking: true, outputsSignatures: true },
   },
   "gpt-5-pro": {

@@ -452,6 +452,19 @@ export class SmolOpenAiResponses extends BaseClient implements SmolClient {
           break;
         }
 
+        // The name and call_id come on the item, here and again on
+        // response.output_item.done. The argument events carry neither.
+        case "response.output_item.added": {
+          if (event.item.type === "function_call") {
+            functionCalls.set(event.item.id!, {
+              name: event.item.name,
+              arguments: "",
+              call_id: event.item.call_id,
+            });
+          }
+          break;
+        }
+
         case "response.function_call_arguments.delta": {
           const existing = functionCalls.get(event.item_id);
           if (existing) {
@@ -470,10 +483,9 @@ export class SmolOpenAiResponses extends BaseClient implements SmolClient {
           const entry = functionCalls.get(event.item_id);
           if (entry) {
             entry.arguments = event.arguments;
-            entry.name = event.name;
           } else {
             functionCalls.set(event.item_id, {
-              name: event.name,
+              name: "",
               arguments: event.arguments,
               call_id: "",
             });

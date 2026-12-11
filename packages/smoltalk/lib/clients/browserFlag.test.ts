@@ -43,6 +43,10 @@ describe("dangerouslyAllowBrowser", () => {
 
   it("is passed by the Anthropic client", () => {
     new SmolAnthropic({ model: "claude-sonnet-4-5", apiKey: { anthropic: "k" } });
-    expect(anthropicOptions).toEqual([{ apiKey: "k", dangerouslyAllowBrowser: true }]);
+    expect(anthropicOptions).toEqual([{
+      apiKey: "k",
+      dangerouslyAllowBrowser: true,
+      defaultHeaders: { "anthropic-version": "2023-06-01" },
+    }]);
   });
 });
