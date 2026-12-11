@@ -124,8 +124,9 @@ export class ToolCall {
       functionCall,
     };
     // Gemini 3 requires the original thought signature echoed back on the
-    // function-call part; omitting it fails validation during tool use.
-    if (this._thoughtSignature !== undefined) {
+    // function-call part; omitting it fails validation during tool use. An
+    // empty string is no signature, so it is left out.
+    if (this._thoughtSignature) {
       result.thoughtSignature = this._thoughtSignature;
     }
     return result;

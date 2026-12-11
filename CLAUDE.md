@@ -87,7 +87,12 @@ the assistant message so the next request can send them back.
    `AssistantMessage`. Each block records the provider that made it,
    as the name the client was resolved under (`"anthropic"` or `"google"`,
    unless it was registered under another name). Both providers require the
-   blocks back during tool use.
+   blocks back during tool use. A Gemini message whose first function call
+   has no signature (smoltalk's parsed reply had none, or another provider
+   made the call) goes back with Google's placeholder,
+   `skip_thought_signature_validator`, on that call, in every turn of the
+   history, because Gemini refuses it otherwise. The placeholder is never
+   stored.
 2. **Reasoning records.** Every other reasoning becomes one
    `ReasoningRecord` on `PromptResult.reasoningRecord` and on the message's
    `reasoning`. It records the provider (the name `getClient` resolved) and
