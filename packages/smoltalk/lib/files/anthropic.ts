@@ -14,7 +14,7 @@ class AnthropicFileProvider extends BaseFileProvider {
 
   protected async doUpload(data: Uint8Array, mimeType: string, ctx: FileProviderContext): Promise<ProviderFileRef> {
     const client = new Anthropic({ dangerouslyAllowBrowser: true, apiKey: ctx.apiKey });
-    const file = await toFile(data, ctx.filename ?? "upload", { type: mimeType });
+    const file = await toFile(data, ctx.filename, { type: mimeType });
     const uploaded = await client.beta.files.upload({ file, betas: [FILES_BETA] });
     return anthropicFileRef(uploaded, mimeType);
   }

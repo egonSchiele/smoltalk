@@ -331,10 +331,11 @@ bytes directly, avoiding the ~1.3× base64 round-trip that inline attachments
 (bytes → base64 → provider) pay. Default size cap 100 MB (`opts.maxBytes`).
 
 **Filename:** `uploadFile` sends `opts.filename`, else the path's or URL's
-last segment, else `upload`, and adds the MIME type's extension
-(`extensionForMime` in `lib/util/mime.ts`) to a name that has none. OpenAI
-accepts an extensionless upload but then refuses to read it in a request
-("Expected ... file type to be a supported format ... but got none").
+last segment, else `upload`. When the name's extension does not stand for
+the MIME type (`extensionMatchesMime` in `lib/util/mime.ts`), the MIME type's
+extension is added: `upload.pdf`, and `2401.12345.pdf` for an arXiv link.
+OpenAI accepts an upload whose extension it does not know, then refuses to
+read it in a request ("Expected ... file type to be a supported format ...").
 
 **Security:** `{ kind: "path" }` reads any process-readable file and
 `{ kind: "url" }` fetches arbitrary http(s) URLs — do not pass untrusted paths

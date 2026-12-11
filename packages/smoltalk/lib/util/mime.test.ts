@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { AUDIO_FORMATS, EXT_TO_MIME, canonicalizeMime, audioFormatForMime, extensionForMime } from "./mime.js";
+import { AUDIO_FORMATS, EXT_TO_MIME, canonicalizeMime, audioFormatForMime, extensionForMime, extensionMatchesMime } from "./mime.js";
 
 describe("canonicalizeMime", () => {
   it("strips codec parameters and lowercases", () => {
@@ -69,5 +69,21 @@ describe("extensionForMime", () => {
 
   it("does not add the document types to path inference", () => {
     expect(EXT_TO_MIME[".txt"]).toBeUndefined();
+  });
+});
+
+describe("extensionMatchesMime", () => {
+  it("matches an extension to the type it stands for, in any case", () => {
+    expect(extensionMatchesMime(".pdf", "application/pdf")).toBe(true);
+    expect(extensionMatchesMime(".JPEG", "image/jpeg")).toBe(true);
+    expect(extensionMatchesMime(".csv", "text/csv; charset=utf-8")).toBe(true);
+    expect(extensionMatchesMime(".mp4", "video/mp4")).toBe(true);
+  });
+
+  it("does not match another type's extension or an unknown one", () => {
+    expect(extensionMatchesMime(".png", "application/pdf")).toBe(false);
+    expect(extensionMatchesMime(".12345", "application/pdf")).toBe(false);
+    expect(extensionMatchesMime("", "application/pdf")).toBe(false);
+    expect(extensionMatchesMime(".constructor", "application/pdf")).toBe(false);
   });
 });

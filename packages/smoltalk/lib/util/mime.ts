@@ -87,6 +87,38 @@ export function extensionForMime(mime: string): string {
   return "";
 }
 
+/** The MIME type an extension (with its dot) stands for, or undefined when unknown. */
+function mimeForExtension(extension: string): string | undefined {
+  const lower = extension.toLowerCase();
+  if (Object.hasOwn(EXT_TO_MIME, lower)) {
+    return EXT_TO_MIME[lower];
+  }
+  for (const [mimeType, uploadExtension] of Object.entries(UPLOAD_ONLY_MIME_TO_EXT)) {
+    if (uploadExtension === lower) {
+      return mimeType;
+    }
+  }
+  return undefined;
+}
+
+/**
+ * Whether an extension (with its dot) stands for the given MIME type:
+ * ".jpeg" for "image/jpeg", ".mpga" for "audio/mpeg". An unknown extension,
+ * such as the ".12345" of "2401.12345", stands for no type.
+ */
+export function extensionMatchesMime(extension: string, mime: string): boolean {
+  const named = mimeForExtension(extension);
+  if (named === undefined) {
+    return false;
+  }
+  if (named === canonicalizeMime(mime)) {
+    return true;
+  }
+  // Audio aliases: ".mp4" names "audio/mp4", which "video/mp4" also identifies.
+  const audio = audioFormatForMime(mime);
+  return audio !== null && audio === audioFormatForMime(named);
+}
+
 /** The audio format a MIME string identifies, or null when unrecognized. */
 export function audioFormatForMime(mime: string): AudioFormat | null {
   const canonical = canonicalizeMime(mime);

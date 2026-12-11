@@ -118,6 +118,37 @@ describe("uploadFile filename", () => {
     expect(await nameSent({ kind: "url", url: "https://example.com/docs/q3%20report?x=1" })).toBe("q3 report.pdf");
   });
 
+  it("adds the MIME type's extension when the name's does not match it", async () => {
+    vi.spyOn(global, "fetch").mockResolvedValueOnce(
+      new Response(new Uint8Array([1]), { headers: { "content-type": "application/pdf" } }),
+    );
+    expect(await nameSent({ kind: "url", url: "https://arxiv.org/pdf/2401.12345" })).toBe("2401.12345.pdf");
+    vi.clearAllMocks();
+    expect(await nameSent({ kind: "bytes", data: new Uint8Array([1]), mimeType: "text/csv" }, { filename: "report.v2" })).toBe("report.v2.csv");
+    vi.clearAllMocks();
+    const dir = mkdtempSync(join(tmpdir(), "smoltalk-upload-"));
+    const path = join(dir, "dump.bin");
+    writeFileSync(path, new Uint8Array([1]));
+    try {
+      expect(await nameSent({ kind: "path", path }, { mimeType: "application/pdf" })).toBe("dump.bin.pdf");
+    } finally {
+      rmSync(dir, { recursive: true });
+    }
+  });
+
+  it("keeps an extension that stands for the MIME type", async () => {
+    expect(await nameSent({ kind: "bytes", data: new Uint8Array([1]), mimeType: "image/jpeg" }, { filename: "photo.jpeg" })).toBe("photo.jpeg");
+    vi.clearAllMocks();
+    expect(await nameSent({ kind: "bytes", data: new Uint8Array([1]), mimeType: "audio/mpeg" }, { filename: "talk.MPGA" })).toBe("talk.MPGA");
+  });
+
+  it("turns a slash decoded from the URL into an underscore", async () => {
+    vi.spyOn(global, "fetch").mockResolvedValueOnce(
+      new Response(new Uint8Array([1]), { headers: { "content-type": "application/pdf" } }),
+    );
+    expect(await nameSent({ kind: "url", url: "https://example.com/a%2Fb%5Cc.pdf" })).toBe("a_b_c.pdf");
+  });
+
   it("leaves the name alone when the MIME type has no known extension", async () => {
     expect(await nameSent({ kind: "bytes", data: new Uint8Array([1]), mimeType: "application/x-unknown" })).toBe("upload");
   });

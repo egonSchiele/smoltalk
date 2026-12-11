@@ -7,7 +7,7 @@ import { resolveApiKey } from "./util/provider.js";
 import { openaiFileProvider } from "./files/openai.js";
 import { anthropicFileProvider } from "./files/anthropic.js";
 import { googleFileProvider } from "./files/google.js";
-import { extensionForMime } from "./util/mime.js";
+import { extensionForMime, extensionMatchesMime } from "./util/mime.js";
 import { fileExtension } from "./util/fileExtension.js";
 
 /** Default cap on a resolved upload's size. Callers can raise it via opts.maxBytes. */
@@ -39,7 +39,8 @@ export type UploadFileOptions = {
 
 export type FileProviderContext = {
   apiKey: string;
-  filename?: string;
+  /** The name to upload under. {@link uploadFile} always sets it. */
+  filename: string;
 };
 
 export type FileProvider = {
@@ -88,14 +89,18 @@ function lastSegment(path: string): string | undefined {
   return segment;
 }
 
-/** The name a URL gives its file, decoded, or undefined when it gives none. */
+/**
+ * The name a URL gives its file, decoded, or undefined when it gives none.
+ * A slash decoded from "%2F" or "%5C" becomes "_", so the name stays a plain
+ * file name.
+ */
 function urlFilename(url: string): string | undefined {
   try {
     const segment = lastSegment(new URL(url).pathname);
     if (segment === undefined) {
       return undefined;
     }
-    return decodeURIComponent(segment);
+    return decodeURIComponent(segment).replace(/[/\\]/g, "_");
   } catch {
     return undefined;
   }
@@ -103,8 +108,9 @@ function urlFilename(url: string): string | undefined {
 
 /**
  * The name to upload a file under: the caller's, else the source's own, else
- * "upload". A name with no extension gets the MIME type's, because OpenAI
- * refuses to read an uploaded file whose name has none.
+ * "upload". A name whose extension does not stand for the MIME type gets the
+ * MIME type's added ("upload.pdf", "2401.12345.pdf"), because OpenAI refuses
+ * to read an uploaded file whose extension it does not know.
  */
 function uploadFilename(source: BlobRef, filename: string | undefined, mimeType: string): string {
   let name = filename;
@@ -117,8 +123,9 @@ function uploadFilename(source: BlobRef, filename: string | undefined, mimeType:
   if (name === undefined) {
     name = "upload";
   }
-  if (fileExtension(name) === "") {
-    name += extensionForMime(mimeType);
+  const wanted = extensionForMime(mimeType);
+  if (wanted !== "" && !extensionMatchesMime(fileExtension(name), mimeType)) {
+    name += wanted;
   }
   return name;
 }
