@@ -1,6 +1,7 @@
 import type { SmolConfig, ToolSpec } from "../types.js";
 import type { ToolChange } from "../classes/message/toolChange.js";
 import { resolveProvider } from "./provider.js";
+import { getLogger } from "./logger.js";
 
 /**
  * Hidden tools: tools sent with a request that the model cannot see or call
@@ -24,11 +25,20 @@ export function anthropicSupportsToolSwitch(model: string): boolean {
 /** True when a request with this config can hide tools and switch them. It
  *  reads the provider and the model the way a request does, so a caller does
  *  not work them out itself. */
-export function supportsHiddenTools(config: Pick<SmolConfig, "model" | "provider" | "modelData">): boolean {
+export function supportsHiddenTools(
+  config: Partial<Pick<SmolConfig, "model" | "provider" | "modelData">>,
+): boolean {
+  if (!config.model) {
+    return false;
+  }
   let provider: string;
   try {
     provider = resolveProvider(config.model, config.provider, config.modelData);
-  } catch {
+  } catch (error) {
+    getLogger().debug(
+      `supportsHiddenTools: no provider for ${config.model}, so no hidden tools:`,
+      error,
+    );
     return false;
   }
   return provider === "anthropic" && anthropicSupportsToolSwitch(config.model);
