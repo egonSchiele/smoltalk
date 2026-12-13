@@ -6,7 +6,12 @@ import type {
 } from "@anthropic-ai/sdk/resources/messages.js";
 import { EgonLog } from "../util/logger.js";
 import { ToolCall } from "../classes/ToolCall.js";
-import { SystemMessage, DeveloperMessage } from "../classes/message/index.js";
+import {
+  SystemMessage,
+  DeveloperMessage,
+  UserMessage,
+  ToolMessage,
+} from "../classes/message/index.js";
 import { getLogger } from "../util/logger.js";
 import { redactAttachments } from "../util/redact.js";
 import type { ModelDataBlob } from "../modelData.js";
@@ -45,6 +50,14 @@ import {
 import { ModelName, TextModelName, getModel, isTextModel } from "../models.js";
 import { Model } from "../model.js";
 import { createAnthropicClient } from "../util/anthropicClient.js";
+import type { ToolChange } from "../classes/message/toolChange.js";
+import type { ToolSpec } from "../types.js";
+import {
+  anthropicSupportsToolSwitch,
+  changeForDeclared,
+  combineToolChanges,
+  planTools,
+} from "../util/hiddenTools.js";
 
 const DEFAULT_MAX_TOKENS = 4096;
 
@@ -84,6 +97,75 @@ export function mergeConsecutiveMessages(
     merged.push(msg);
   }
   return merged;
+}
+
+/** The beta header that lets a request switch hidden tools on and off. */
+export const TOOL_SWITCH_BETA = "mid-conversation-tool-changes-2026-07-01";
+
+/**
+ * Put a switch message after each run of user-role messages whose messages
+ * carry tool changes. `merged` is `converted` after
+ * `mergeConsecutiveMessages`, and `changes[i]` is the change carried by
+ * `converted[i]`. A run's changes are combined in order into one switch
+ * message, with every name outside `declared` left out, so the request never
+ * has two switch messages in a row or names a tool it does not declare.
+ * Anthropic requires the switch to follow a user message, and a merged run is
+ * always followed by an assistant message or nothing.
+ */
+export function withToolSwitches(
+  converted: MessageParam[],
+  changes: (ToolChange | undefined)[],
+  merged: MessageParam[],
+  declared: string[],
+): MessageParam[] {
+  // The changes of each merged message, found by walking the same runs
+  // mergeConsecutiveMessages merges.
+  const runChanges: ToolChange[][] = merged.map(() => []);
+  let mergedIndex = -1;
+  for (let i = 0; i < converted.length; i++) {
+    if (i === 0 || converted[i].role !== converted[i - 1].role) {
+      mergedIndex += 1;
+    }
+    const change = changes[i];
+    if (change && converted[i].role === "user") {
+      runChanges[mergedIndex].push(change);
+    }
+  }
+  const out: MessageParam[] = [];
+  merged.forEach((message, index) => {
+    out.push(message);
+    const combined = combineToolChanges(runChanges[index]);
+    const change = combined && changeForDeclared(combined, declared);
+    if (change) {
+      out.push(toolSwitchMessage(change));
+    }
+  });
+  return out;
+}
+
+/** The SDK's per-request options: the abort signal, and the beta header
+ *  when the request needs one. */
+function requestOptions(
+  signal: AbortSignal | undefined,
+  betas: string[],
+): { signal?: AbortSignal; headers?: Record<string, string> } {
+  return {
+    ...(signal && { signal }),
+    ...(betas.length > 0 && { headers: { "anthropic-beta": betas.join(",") } }),
+  };
+}
+
+/** A `role: "system"` message in `messages[]` that switches hidden tools on
+ *  and off. The SDK's types do not have these blocks yet. */
+function toolSwitchMessage(change: ToolChange): MessageParam {
+  const reference = (name: string) => ({ type: "tool_reference", name });
+  return {
+    role: "system",
+    content: [
+      ...change.added.map((name) => ({ type: "tool_addition", tool: reference(name) })),
+      ...change.removed.map((name) => ({ type: "tool_removal", tool: reference(name) })),
+    ],
+  } as unknown as MessageParam;
 }
 
 /**
@@ -248,7 +330,7 @@ function alwaysThinks(modelName: ModelName, modelData?: ModelDataBlob): boolean 
 
 /**
  * Attach ephemeral cache_control breakpoints to (up to) three places:
- *   1. the last tool definition
+ *   1. the last tool definition that is not hidden
  *   2. the last system block (promoting system from string to array form)
  *   3. the last block of the last user message
  *
@@ -259,10 +341,11 @@ export function applyCacheBreakpoints(
 ): AnthropicRequestShape {
   const cc: EphemeralCacheControl = { type: "ephemeral" };
 
-  // Tools: mark the last tool.
+  // Tools: mark the last tool that is not hidden. Anthropic refuses a cache
+  // mark on a hidden (`defer_loading`) tool, and hidden tools come last.
   let tools = req.tools;
-  if (tools && tools.length > 0) {
-    const lastIdx = tools.length - 1;
+  const lastIdx = tools ? tools.findLastIndex((tool) => !(tool as any).defer_loading) : -1;
+  if (tools && lastIdx >= 0) {
     const marked: Tool[] = [];
     for (let i = 0; i < tools.length; i++) {
       if (i === lastIdx) {
@@ -388,6 +471,8 @@ export class SmolAnthropic extends BaseClient implements SmolClient {
     thinking: ThinkingParam | undefined;
     outputConfig: OutputConfig | undefined;
     temperature: number | undefined;
+    /** The `anthropic-beta` values this request needs. */
+    betas: string[];
   } {
     // Split system/developer messages out into the top-level `system` param
     const systemParts = config.messages
@@ -398,9 +483,13 @@ export class SmolAnthropic extends BaseClient implements SmolClient {
 
     const system = systemParts.length > 0 ? systemParts.join("\n") : undefined;
 
-    // Convert remaining messages into Anthropic message params.
+    const toolPlan = planTools(config, anthropicSupportsToolSwitch(this.getModel()));
+
+    // Convert remaining messages into Anthropic message params, keeping each
+    // one's tool change when this request hides tools.
     const target = this.replayTarget(config);
     const converted: MessageParam[] = [];
+    const changes: (ToolChange | undefined)[] = [];
     for (const msg of config.messages) {
       if (msg instanceof SystemMessage || msg instanceof DeveloperMessage) {
         continue;
@@ -409,23 +498,41 @@ export class SmolAnthropic extends BaseClient implements SmolClient {
       const c = msg.toAnthropicMessage(target);
       if (c === null) continue;
       converted.push(c as MessageParam);
+      changes.push(
+        toolPlan.mode === "hidden" && (msg instanceof UserMessage || msg instanceof ToolMessage)
+          ? msg.toolChange
+          : undefined,
+      );
     }
 
     // Anthropic requires strict user/assistant alternation — merge any run of
     // consecutive same-role messages into one (e.g. two user turns, or a user
     // turn followed by tool results, which also map to role "user").
-    const anthropicMessages = mergeConsecutiveMessages(converted);
+    const merged = mergeConsecutiveMessages(converted);
+    const anthropicMessages =
+      toolPlan.mode === "hidden"
+        ? withToolSwitches(
+            converted,
+            changes,
+            merged,
+            toolPlan.hidden.map((tool) => tool.name),
+          )
+        : merged;
 
-    const functionTools =
-      config.tools && config.tools.length > 0
-        ? (config.tools.map((tool) =>
-            zodToAnthropicTool(tool.name, tool.schema, {
-              description: tool.description,
-            }),
-          ) as Tool[])
-        : [];
+    const toAnthropicTool = (tool: ToolSpec): Tool =>
+      zodToAnthropicTool(tool.name, tool.schema, {
+        description: tool.description,
+      }) as Tool;
+    const offered = toolPlan.mode === "hidden" ? toolPlan.front : (config.tools ?? []);
+    const functionTools = offered.map(toAnthropicTool);
     const hostedEntries = anthropicWebSearchEntries(config.hostedTools);
-    const allTools = [...functionTools, ...hostedEntries] as Tool[];
+    // Hidden tools go last, so that the cache mark, which goes on the last
+    // tool that is not hidden, covers every tool before them.
+    const hiddenEntries =
+      toolPlan.mode === "hidden"
+        ? toolPlan.hidden.map((tool) => ({ ...toAnthropicTool(tool), defer_loading: true }))
+        : [];
+    const allTools = [...functionTools, ...hostedEntries, ...hiddenEntries] as Tool[];
     const tools = allTools.length > 0 ? allTools : undefined;
 
     // Normalize the user's provider-agnostic thinking/effort config into the
@@ -465,7 +572,13 @@ export class SmolAnthropic extends BaseClient implements SmolClient {
 
     const temperature = this.resolveTemperature(config, "anthropic", this.getModel());
 
-    return { ...finalRequest, thinking, outputConfig, temperature };
+    return {
+      ...finalRequest,
+      thinking,
+      outputConfig,
+      temperature,
+      betas: toolPlan.mode === "hidden" ? [TOOL_SWITCH_BETA] : [],
+    };
   }
 
   /**
@@ -538,7 +651,7 @@ export class SmolAnthropic extends BaseClient implements SmolClient {
   }
 
   async _textSync(config: SmolConfig): Promise<Result<PromptResult>> {
-    const { system, messages, tools, thinking, outputConfig, temperature } =
+    const { system, messages, tools, thinking, outputConfig, temperature, betas } =
       this.buildRequest(config);
 
     let debugData = {
@@ -570,7 +683,7 @@ export class SmolAnthropic extends BaseClient implements SmolClient {
           ...(config.rawAttributes || {}),
           stream: false,
         } as any,
-        { ...(signal && { signal }) },
+        requestOptions(signal, betas),
       );
     } catch (error) {
       this.rethrowAsSmolError(error);
@@ -636,7 +749,7 @@ export class SmolAnthropic extends BaseClient implements SmolClient {
   }
 
   async *_textStream(config: SmolConfig): AsyncGenerator<StreamChunk> {
-    const { system, messages, tools, thinking, outputConfig, temperature } =
+    const { system, messages, tools, thinking, outputConfig, temperature, betas } =
       this.buildRequest(config);
 
     const streamDebugData = {
@@ -671,7 +784,7 @@ export class SmolAnthropic extends BaseClient implements SmolClient {
           ...(config.rawAttributes || {}),
           stream: true,
         } as any,
-        { ...(signal && { signal }) },
+        requestOptions(signal, betas),
       );
     } catch (error) {
       this.rethrowAsSmolError(error);

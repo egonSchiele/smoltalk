@@ -30,6 +30,13 @@ export type OpenRouterProviderPreferences = {
   quantizations?: string[];
 };
 
+/** One function the model can call. */
+export type ToolSpec = {
+  name: string;
+  description?: string;
+  schema: ZodType;
+};
+
 export type OpenRouterOptions = {
   provider?: OpenRouterProviderPreferences;
 };
@@ -109,11 +116,14 @@ export type SmolConfig = {
   messages: Message[];
 
   /** Tools (functions) the model can call. */
-  tools?: {
-    name: string;
-    description?: string;
-    schema: ZodType;
-  }[];
+  tools?: ToolSpec[];
+
+  /** Tools declared hidden: sent to the provider, but the model cannot see
+   *  or call one until a message's `toolChange` switches it on. A tool in
+   *  both `tools` and this list is sent hidden. A client or model with no
+   *  hidden tools ignores this list and every `toolChange`, and sends
+   *  `tools` as usual. See `supportsHiddenTools`. */
+  hiddenTools?: ToolSpec[];
 
   /** Provider hosted tools (server-side) to enable for this call, by capability
    *  name (catalog category), e.g. ["web_search"]. Distinct from `tools`
