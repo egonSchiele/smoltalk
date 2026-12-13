@@ -9,6 +9,7 @@ import type { DeveloperMessageJSON } from "./DeveloperMessage.js";
 import type { SystemMessageJSON } from "./SystemMessage.js";
 import type { ToolMessageJSON } from "./ToolMessage.js";
 import type { MessageMetadata } from "./BaseMessage.js";
+import type { ToolChange } from "./toolChange.js";
 import {
   CostEstimate,
   TextPart,
@@ -29,6 +30,7 @@ export * from "./DeveloperMessage.js";
 export * from "./SystemMessage.js";
 export * from "./ToolMessage.js";
 export * from "./UserMessage.js";
+export * from "./toolChange.js";
 
 export function messageFromJSON(json: MessageJSON): Message {
   switch (json.role) {
@@ -49,7 +51,12 @@ export function messageFromJSON(json: MessageJSON): Message {
 
 export function userMessage(
   content: UserContentInput,
-  options: { name?: string; rawData?: any; metadata?: MessageMetadata } = {},
+  options: {
+    name?: string;
+    rawData?: any;
+    metadata?: MessageMetadata;
+    toolChange?: ToolChange;
+  } = {},
 ) {
   return new UserMessage(content, options);
 }
@@ -112,7 +119,13 @@ export function systemMessage(
 
 export function toolMessage(
   content: unknown,
-  options: { tool_call_id: string; rawData?: any; name: string; metadata?: MessageMetadata },
+  options: {
+    tool_call_id: string;
+    rawData?: any;
+    name: string;
+    metadata?: MessageMetadata;
+    toolChange?: ToolChange;
+  },
 ) {
   return new ToolMessage(content, options);
 }

@@ -10,6 +10,7 @@ import { Content, FunctionResponse } from "@google/genai";
 import { Message } from "ollama";
 import type { ResponseInputItem } from "openai/resources/responses/responses.js";
 import { getLogger } from "../../util/logger.js";
+import { ToolChange, ToolChangeSchema } from "./toolChange.js";
 
 export const ToolMessageJSONSchema = z.object({
   role: z.literal("tool"),
@@ -19,6 +20,7 @@ export const ToolMessageJSONSchema = z.object({
   tool_call_id: z.string().default(""),
   rawData: z.any().optional(),
   metadata: MessageMetadataSchema.optional(),
+  toolChange: ToolChangeSchema.optional(),
 });
 
 export type ToolMessageJSON = {
@@ -28,6 +30,7 @@ export type ToolMessageJSON = {
   tool_call_id: string;
   rawData?: any;
   metadata?: MessageMetadata;
+  toolChange?: ToolChange;
 };
 
 export class ToolMessage extends BaseMessage implements MessageClass {
@@ -40,10 +43,17 @@ export class ToolMessage extends BaseMessage implements MessageClass {
   public _rawData?: any;
   public _metadata?: MessageMetadata;
   public _name: string;
+  public _toolChange?: ToolChange;
 
   constructor(
     content: unknown,
-    options: { tool_call_id: string; rawData?: any; name: string; metadata?: MessageMetadata },
+    options: {
+      tool_call_id: string;
+      rawData?: any;
+      name: string;
+      metadata?: MessageMetadata;
+      toolChange?: ToolChange;
+    },
   ) {
     super();
     this._content = content;
@@ -51,6 +61,12 @@ export class ToolMessage extends BaseMessage implements MessageClass {
     this._rawData = options.rawData;
     this._metadata = options.metadata;
     this._name = options.name;
+    this._toolChange = options.toolChange;
+  }
+
+  /** The hidden tools that switch on or off after this message. */
+  get toolChange(): ToolChange | undefined {
+    return this._toolChange;
   }
 
   get content(): string {
@@ -95,6 +111,7 @@ export class ToolMessage extends BaseMessage implements MessageClass {
       tool_call_id: this.tool_call_id,
       rawData: this._rawData,
       metadata: this._metadata,
+      ...(this._toolChange && { toolChange: this._toolChange }),
     };
   }
 
@@ -117,6 +134,7 @@ export class ToolMessage extends BaseMessage implements MessageClass {
       name: result.data.name,
       rawData: result.data.rawData,
       metadata: result.data.metadata,
+      toolChange: result.data.toolChange,
     });
   }
 
