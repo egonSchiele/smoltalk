@@ -1,5 +1,15 @@
 # Changelog
 
+## smoltalk 0.22.0 (2026-12-12)
+
+- update models
+- fix bug in uploadFile
+- add support for hidden tools
+
+## smoltalk 0.21.4 (2026-12-10)
+
+Gemini: don't reject a function call with no thought signature
+
 ## smoltalk 0.21.3 (2026-12-02)
 
 ### Added
