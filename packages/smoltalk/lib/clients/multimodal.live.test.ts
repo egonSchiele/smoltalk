@@ -9,8 +9,8 @@ const PNG_64x64_BASE64 =
   "iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAk0lEQVR4nO3PsQ2AABDDQMZh/3lYg54FSEFlLPn1pYvccY+7zvP1/9YffxsUgB4UgB4UgB70GWAZuvoAdB+A7gPQvR9gGbr6AHQfgO4D0L0fYBm6+gB0H4DuA9C9H2AZuvoAdB+A7gPQvR9gGbr6AHQfgO4D0L0fYBm6+gB0H4DuA9C9H2AZuvoAdB+A7gPQvR7wAIuiWeEFLZN7AAAAAElFTkSuQmCC";
 
 const cases = [
-  { model: "gpt-4o", key: process.env.OPENAI_API_KEY },
-  { model: "gemini-2.5-flash", key: process.env.GEMINI_API_KEY },
+  { model: "gpt-5.4-mini", key: process.env.OPENAI_API_KEY },
+  { model: "gemini-3.5-flash-lite", key: process.env.GEMINI_API_KEY },
   { model: "claude-sonnet-5-5", key: process.env.ANTHROPIC_API_KEY },
 ];
 

@@ -47,7 +47,6 @@ const noIds: [string, string] = ["", ""];
 const cases: { model: string; ids: [string, string] }[] = [
   { model: "gemini-4-hydrogen", ids: productionIds },
   { model: "gemini-3-flash-preview", ids: noIds },
-  { model: "gemini-2.5-flash", ids: productionIds },
 ];
 
 describe.runIf(haveKey)("Gemini: a function call with no thought signature - real API", () => {

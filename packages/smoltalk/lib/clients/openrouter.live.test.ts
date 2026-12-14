@@ -18,7 +18,7 @@ liveProviderSuite({
   name: "OpenRouter",
   envKey: "OPENROUTER_API_KEY",
   provider: "openrouter",
-  model: "openai/gpt-4o-mini",
+  model: "openai/gpt-5.4-mini",
 });
 
 const KEY = process.env.OPENROUTER_API_KEY;
@@ -30,7 +30,7 @@ d("OpenRouter - hosted web_search", () => {
     { timeout: 60_000 },
     async () => {
       const r = await text({
-        model: "openai/gpt-4o-mini",
+        model: "openai/gpt-5.4-mini",
         provider: "openrouter",
         apiKey: { openRouter: KEY! },
         messages: [

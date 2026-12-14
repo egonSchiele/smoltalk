@@ -7,6 +7,6 @@ import { liveProviderSuite } from "./liveTestHelpers.js";
 liveProviderSuite({
   name: "Google",
   envKey: "GEMINI_API_KEY",
-  model: "gemini-2.5-flash-lite",
-  thinkingModel: "gemini-3-flash-preview",
+  model: "gemini-3.5-flash-lite",
+  thinkingModel: "gemini-3.6-flash",
 });
