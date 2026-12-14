@@ -40,6 +40,9 @@ export interface LiveProviderTestConfig {
   timeout?: number;
   /** Whether to pass `responseFormatOptions: { strict: true }` for structured output. */
   strictResponseFormat?: boolean;
+  /** Output cap for every test but the thinking one. Defaults to 500. Raise it
+   *  for a model that thinks by default: its thinking counts against the cap. */
+  maxTokens?: number;
 }
 
 export function liveProviderSuite(config: LiveProviderTestConfig): void {
@@ -53,6 +56,9 @@ export function liveProviderSuite(config: LiveProviderTestConfig): void {
     model: config.model,
     maxTokens: 500,
   };
+  if (config.maxTokens) {
+    baseConfig.maxTokens = config.maxTokens;
+  }
   if (config.provider) {
     baseConfig.provider = config.provider;
   }

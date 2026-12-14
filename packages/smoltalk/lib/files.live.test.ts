@@ -10,9 +10,9 @@ const PDF = new Uint8Array(Buffer.from("JVBERi0xLjQKJfCflqQKMSAwIG9iago8PC9UeXBl
 const PNG = new Uint8Array(Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAk0lEQVR4nO3PsQ2AABDDQMZh/3lYg54FSEFlLPn1pYvccY+7zvP1/9YffxsUgB4UgB4UgB70GWAZuvoAdB+A7gPQvR9gGbr6AHQfgO4D0L0fYBm6+gB0H4DuA9C9H2AZuvoAdB+A7gPQvR9gGbr6AHQfgO4D0L0fYBm6+gB0H4DuA9C9H2AZuvoAdB+A7gPQvR7wAIuiWeEFLZN7AAAAAElFTkSuQmCC", "base64"));
 
 const cases = [
-  { provider: "openai", model: "gpt-4o", callProvider: "openai-responses", key: process.env.OPENAI_API_KEY },
+  { provider: "openai", model: "gpt-5.6-luna", callProvider: "openai-responses", key: process.env.OPENAI_API_KEY },
   { provider: "anthropic", model: "claude-sonnet-5-5", callProvider: "anthropic", key: process.env.ANTHROPIC_API_KEY },
-  { provider: "google", model: "gemini-2.5-flash", callProvider: "google", key: process.env.GEMINI_API_KEY },
+  { provider: "google", model: "gemini-3.5-flash-lite", callProvider: "google", key: process.env.GEMINI_API_KEY },
 ];
 
 describe("files API live round-trip", () => {
@@ -54,7 +54,7 @@ describe("files API live round-trip", () => {
     expect(up.success).toBe(true);
     if (!up.success) return;
     try {
-      const res = await textSync({ model: "gpt-4o" as any, provider: "openai", messages: [userMessage([imagePart(up.value)])] });
+      const res = await textSync({ model: "gpt-5.6-luna" as any, provider: "openai", messages: [userMessage([imagePart(up.value)])] });
       expect(res.success).toBe(false);
       if (!res.success) expect(res.error).toMatch(/openai-responses/);
     } finally {
