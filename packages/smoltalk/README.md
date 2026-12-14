@@ -353,6 +353,11 @@ plan usage" in OpenAI's Sign in with ChatGPT. Your app signs the user in and
 refreshes the token. smoltalk only takes the access token:
 
 ```ts
+import { text, userMessage } from "smoltalk";
+
+// From your app's Sign in with ChatGPT flow.
+declare const accessToken: string;
+
 const result = await text({
   model: "gpt-5",
   provider: "openai-subscription",
