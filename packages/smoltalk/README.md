@@ -198,9 +198,9 @@ Two provider notes:
 |--------|------|-------------|
 | `model` | `ModelName` | **Required.** The model to use (e.g. `"gpt-4o"`, `"gemini-2.0-flash-lite"`). |
 | `messages` | `Message[]` | **Required.** The conversation messages to send. |
-| `apiKey` | `{ openAi?, google?, anthropic?, ollama?, openRouter?, deepInfra?, liteLlm?, openAiCompat? }` | API keys, nested by provider. Each falls back to its conventional env var (`OPENAI_API_KEY`, `GEMINI_API_KEY`, `ANTHROPIC_API_KEY`, `OPENROUTER_API_KEY`, `DEEPINFRA_API_KEY`, `LITELLM_API_KEY`, `OPENAI_COMPAT_API_KEY`). Ollama has no env-var fallback for the key. |
+| `apiKey` | `{ openAi?, openAiSubscription?, google?, anthropic?, ollama?, openRouter?, deepInfra?, liteLlm?, openAiCompat? }` | API keys, nested by provider. Each falls back to its conventional env var (`OPENAI_API_KEY`, `GEMINI_API_KEY`, `ANTHROPIC_API_KEY`, `OPENROUTER_API_KEY`, `DEEPINFRA_API_KEY`, `LITELLM_API_KEY`, `OPENAI_COMPAT_API_KEY`). Ollama has no env-var fallback for the key. |
 | `baseUrl` | `{ ollama?, openRouter?, deepInfra?, liteLlm?, openAiCompat?, mlx? }` | Custom base URLs. `ollama` defaults to `$OLLAMA_HOST` then `http://localhost:11434`; `openRouter`/`deepInfra` defaults are baked in; `mlx` defaults to `$MLX_BASE_URL` then `http://127.0.0.1:8080/v1`; `liteLlm`/`openAiCompat` require an explicit URL (or `LITELLM_BASE_URL` / `OPENAI_COMPAT_BASE_URL` env). |
-| `provider` | `Provider` | Override provider detection. One of `"openai"`, `"openai-responses"`, `"google"`, `"ollama"`, `"anthropic"`, `"openrouter"`, `"deepinfra"`, `"litellm"`, `"openai-compat"`, `"mlx"`, or any provider registered via `registerProvider()`. |
+| `provider` | `Provider` | Override provider detection. One of `"openai"`, `"openai-responses"`, `"openai-subscription"`, `"google"`, `"ollama"`, `"anthropic"`, `"openrouter"`, `"deepinfra"`, `"litellm"`, `"openai-compat"`, `"mlx"`, or any provider registered via `registerProvider()`. |
 | `logLevel` | `LogLevel` | Logging verbosity: `"debug"`, `"info"`, `"warn"`, `"error"`. |
 | `tools` | `{ name, description?, schema }[]` | Tool definitions. `schema` is a Zod object schema. |
 | `responseFormat` | `ZodType` | Zod schema for structured output. The response is parsed and validated against this schema. |
@@ -344,6 +344,53 @@ pip install 'litellm[proxy]'
 litellm --model openai/gpt-4o
 # In your code: baseUrl: { liteLlm: "http://localhost:4000" }
 ```
+
+## ChatGPT subscriptions
+
+`provider: "openai-subscription"` sends a request to OpenAI's Responses API
+paid from the user's ChatGPT plan instead of an API key. This is "ChatGPT
+plan usage" in OpenAI's Sign in with ChatGPT. Your app signs the user in and
+refreshes the token. smoltalk only takes the access token:
+
+```ts
+import { text, userMessage } from "smoltalk";
+
+// From your app's Sign in with ChatGPT flow.
+declare const accessToken: string;
+
+const result = await text({
+  model: "gpt-5",
+  provider: "openai-subscription",
+  apiKey: { openAiSubscription: accessToken }, // or OPENAI_SUBSCRIPTION_TOKEN
+  messages: [userMessage("Hello")],
+});
+```
+
+How it differs from `openai-responses`:
+
+- **The credential** is the ChatGPT access token. The client never reads
+  `OPENAI_API_KEY`, so a subscription request is never paid by an API key.
+- **The address** is always `https://api.openai.com/v1`. `OPENAI_BASE_URL`,
+  `OPENAI_ORG_ID`, `OPENAI_PROJECT_ID` and `OPENAI_ADMIN_KEY` are ignored.
+- **Fields the route refuses are left out**, with one warning per field per
+  process: `maxTokens` (`max_output_tokens`), `temperature`, `top_p`,
+  `metadata`, `user`, `previous_response_id` and the others in
+  `OPENAI_SUBSCRIPTION_REFUSED_FIELDS`. So code written for any provider runs
+  unchanged, but there is no output cap. `logprobs` still works, without
+  `top` alternatives (`top_logprobs` is refused).
+- **Hosted web search** (`hostedTools: ["web_search"]`) is offered, with no
+  cost. OpenAI applies the account's policy, so it can still be refused.
+- **Every request streams**, with `store: false`. `textSync` streams and
+  returns the finished reply.
+- **No cost.** The plan, or ChatGPT credits the user allowed, pays, and no
+  response says which. `usage` still has the token counts.
+- **A used-up plan** (`subscription_sharing_usage_limit_exceeded`) is a
+  `SmolQuotaError`. Other errors keep OpenAI's `code` and `param` on the
+  `SmolError`.
+
+The model's capabilities (reasoning, input types) come from the `openai`
+entries in the registry. The models a user may use come from their account:
+`GET /v1/models` with the token, which your app reads.
 
 ## Refreshing model data
 

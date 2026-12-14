@@ -52,6 +52,9 @@ export type SmolConfig = {
    *  if unset (e.g. apiKey.openAi → OPENAI_API_KEY). */
   apiKey?: {
     openAi?: string;
+    /** A ChatGPT access token for the `openai-subscription` provider
+     *  (OPENAI_SUBSCRIPTION_TOKEN). Never falls back to OPENAI_API_KEY. */
+    openAiSubscription?: string;
     google?: string;
     anthropic?: string;
     ollama?: string;

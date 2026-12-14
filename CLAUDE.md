@@ -341,6 +341,55 @@ read it in a request ("Expected ... file type to be a supported format ...").
 `{ kind: "url" }` fetches arbitrary http(s) URLs — do not pass untrusted paths
 or URLs. See `lib/files.ts` and `docs/superpowers/specs/2026-06-30-files-api-design.md`.
 
+## ChatGPT subscriptions (`openai-subscription`)
+
+`SmolOpenAiSubscription` (`lib/clients/openaiSubscription.ts`) is the
+Responses client paid from a user's ChatGPT plan. It is a provider, not an
+option: a subscription differs from an API key only in things that already
+vary by provider (the credential, the fields a request may carry, and the
+cost). Keep it that way. Nothing outside the subclass asks "is this a
+subscription?".
+
+- **Credential.** `apiKey.openAiSubscription` or `OPENAI_SUBSCRIPTION_TOKEN`,
+  an OAuth access token sent as the bearer. `resolveApiKey` never falls back
+  to `OPENAI_API_KEY` for it: an API key paying for a subscription request
+  is the failure that matters most. Sign-in and refresh are the caller's.
+- **Address.** `clientOptions` pins `https://api.openai.com/v1` and sets
+  `organization`, `project` and `adminAPIKey` to `null`. The SDK reads each
+  from the environment otherwise, and an `OPENAI_ADMIN_KEY` would replace
+  the token in the `Authorization` header.
+- **Request.** `buildRequest` calls the parent's, then removes
+  `OPENAI_SUBSCRIPTION_REFUSED_FIELDS` (OpenAI's preview limitations) and
+  sets `store: false`. Removing after the parent also removes fields a
+  caller passed in `rawAttributes`. The warning for each field is kept in a
+  module-level list, because `text()` builds a new client for every call:
+  per instance, a caller setting `maxTokens` would be warned on every call.
+  `include` is not on OpenAI's list, so logprobs (without `top_logprobs`)
+  and `reasoning.encrypted_content` still go out.
+- **Web search.** The hosted-tool catalog matches providers exactly, so
+  `openai-subscription` has its own `web_search` entry, priced `free` so no
+  cost is estimated. The parent's stream path parses hosted tool results
+  from the finished response, under the client's provider name, as the sync
+  path does; the subscription's sync path is that stream path.
+- **Streaming only.** The route refuses unstreamed requests, so `_textSync`
+  reads `_textStream` and returns its `done` result.
+- **No cost.** The plan or the user's ChatGPT credits pay, and no response
+  says which, so `calculateUsageAndCost` keeps the token counts only. The
+  provider is aliased to the `openai` family in `PROVIDER_FAMILY_ALIAS` for
+  capabilities; the dropped cost is what stops it borrowing their prices.
+- **Errors.** `subscription_sharing_usage_limit_exceeded` is a
+  `SmolQuotaError`, like `insufficient_quota`. Callers must not retry it.
+
+Some behaviours of the parent apply to every Responses user. A stream
+counts as finished only on `response.completed` or `response.incomplete`:
+`response.failed` raises its error (the SDK does not throw on it), and a
+stream that ends with neither raises `RESPONSE_STREAM_ENDED_EARLY`, whose
+"stream ended" lets Agency retry it as a dropped connection. Errors raised
+while the stream is read go through `rethrowAsSmolError`, because the SDK
+sends the request on the first read. A streamed reply reports hosted tool
+results and their cost, as a sync one does. Every `SmolError` from OpenAI
+keeps the provider's `code` and `param`.
+
 ## Custom Models & Pricing
 
 Cost tracking reads pricing from the model registry in `lib/models.ts`.

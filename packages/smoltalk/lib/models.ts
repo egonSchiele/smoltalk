@@ -10,6 +10,7 @@ export const providers = [
   "ollama",
   "openai",
   "openai-responses",
+  "openai-subscription",
   "anthropic",
   "google",
   "replicate",
@@ -3252,6 +3253,18 @@ export const hostedTools: HostedTool[] = [
     pricing: { unit: "per_call", amount: 0.01, note: "$10/1k standard; $25/1k preview non-reasoning (search tokens free); otherwise search tokens billed at model rates." },
   },
   {
+    // The same tool on a ChatGPT plan. The plan pays, so no cost is
+    // estimated ("free" is never priced). OpenAI: "Web search remains
+    // subject to model and account/workspace policy", so a request can
+    // still be refused.
+    name: "web_search",
+    provider: "openai-subscription",
+    category: "web_search",
+    description: "Server-side web search (Responses API), paid from the user's ChatGPT plan.",
+    providerToolId: "web_search",
+    pricing: { unit: "free", note: "Paid from the user's ChatGPT plan; no price per search." },
+  },
+  {
     name: "file_search",
     provider: "openai-responses",
     category: "file_search",
@@ -3440,9 +3453,14 @@ export function getDecisionModelForProvider(
  * "openrouter"/"openai-compat", custom registrations) are deliberately NOT
  * aliased: a same-named model under another provider must not lend its
  * pricing or capabilities across providers.
+ *
+ * "openai-subscription" is the same models on a ChatGPT plan. It shares their
+ * capabilities (reasoning, modalities); its client reports no cost, so the
+ * family's prices are never used for it.
  */
 const PROVIDER_FAMILY_ALIAS: Record<string, string> = {
   "openai-responses": "openai",
+  "openai-subscription": "openai",
 };
 
 /**

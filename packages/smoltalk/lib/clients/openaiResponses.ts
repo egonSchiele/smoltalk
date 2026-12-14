@@ -1,5 +1,5 @@
 import { env } from "#platform";
-import OpenAI from "openai";
+import OpenAI, { type ClientOptions } from "openai";
 import {
   PromptResult,
   Result,
@@ -35,7 +35,10 @@ import { responsesReasoningEntries, responsesReasoningText } from "../util/reaso
 import {
   SmolContentPolicyError,
   SmolContextWindowExceededError,
+  SmolError,
+  SmolQuotaError,
   smolErrorForStatus,
+  type SmolErrorOptions,
 } from "../smolError.js";
 import { extractHttpErrorFields } from "../util/httpError.js";
 
@@ -108,6 +111,28 @@ export function parseOpenAIResponsesHostedTools(
   return [webSearchResult(provider, { queries, sources, citations, callCount, raw })];
 }
 
+/** The error for a stream that ended with neither `response.completed` nor
+ *  `response.incomplete`. It says "stream ended" so a caller that sorts
+ *  transport drops by message (Agency does) can retry it. */
+export const RESPONSE_STREAM_ENDED_EARLY =
+  "The response stream ended before the response finished.";
+
+/** An OpenAI error's `code` and `param` as SmolError options, leaving out
+ *  the ones the provider did not send. */
+function providerErrorFields(
+  code: unknown,
+  param: unknown,
+): Pick<SmolErrorOptions, "code" | "param"> {
+  const fields: Pick<SmolErrorOptions, "code" | "param"> = {};
+  if (typeof code === "string") {
+    fields.code = code;
+  }
+  if (typeof param === "string") {
+    fields.param = param;
+  }
+  return fields;
+}
+
 export class SmolOpenAiResponses extends BaseClient implements SmolClient {
   private client: OpenAI;
   private logger: EgonLog;
@@ -115,15 +140,25 @@ export class SmolOpenAiResponses extends BaseClient implements SmolClient {
 
   constructor(config: SmolOpenAiResponsesConfig) {
     super(config);
+    this.client = new OpenAI({
+      dangerouslyAllowBrowser: true,
+      ...this.clientOptions(config),
+    });
+    this.logger = getLogger();
+    this.model = new Model(config.model, config.provider, config.modelData);
+  }
+
+  /** The OpenAI client's credential and address. A client for the same API
+   *  with another credential overrides this. It runs in the constructor, so
+   *  an override must not read the instance's fields. */
+  protected clientOptions(config: SmolConfig): ClientOptions {
     const apiKey = config.apiKey?.openAi || env("OPENAI_API_KEY");
     if (!apiKey) {
       throw new Error(
         "OpenAI API key is required for SmolOpenAiResponses client.",
       );
     }
-    this.client = new OpenAI({ dangerouslyAllowBrowser: true, apiKey });
-    this.logger = getLogger();
-    this.model = new Model(config.model, config.provider, config.modelData);
+    return { apiKey };
   }
 
   getClient() {
@@ -164,7 +199,7 @@ export class SmolOpenAiResponses extends BaseClient implements SmolClient {
     return { instructions, input };
   }
 
-  private buildRequest(config: SmolConfig) {
+  protected buildRequest(config: SmolConfig) {
     const { instructions, input } = this.convertMessages(config);
 
     const request: {
@@ -283,7 +318,7 @@ export class SmolOpenAiResponses extends BaseClient implements SmolClient {
   }
 
 
-  private calculateUsageAndCost(usageData: any): {
+  protected calculateUsageAndCost(usageData: any): {
     usage?: TokenUsage;
     cost?: CostEstimate;
   } {
@@ -310,18 +345,65 @@ export class SmolOpenAiResponses extends BaseClient implements SmolClient {
     return { usage, cost };
   }
 
+  /** The SmolError for an error OpenAI reported, by its code first and its
+   *  HTTP status second. Used for errors on the HTTP response and for a
+   *  `response.failed` event in a stream, which has a code and no status. */
+  protected smolErrorForCode(message: string, options: SmolErrorOptions): SmolError {
+    switch (options.code) {
+      case "context_length_exceeded":
+        return new SmolContextWindowExceededError(message, options);
+      case "content_policy_violation":
+        return new SmolContentPolicyError(message, options);
+      case "insufficient_quota":
+        return new SmolQuotaError(message, options);
+    }
+    return smolErrorForStatus(message, options);
+  }
+
   private rethrowAsSmolError(error: unknown): never {
     if (error instanceof OpenAI.APIError) {
-      const http = { ...extractHttpErrorFields(error), cause: error };
-      if (error.code === "context_length_exceeded") {
-        throw new SmolContextWindowExceededError(error.message, http);
-      }
-      if (error.code === "content_policy_violation") {
-        throw new SmolContentPolicyError(error.message, http);
-      }
-      throw smolErrorForStatus(error.message, http);
+      throw this.smolErrorForCode(error.message, {
+        ...extractHttpErrorFields(error),
+        ...providerErrorFields(error.code, error.param),
+        cause: error,
+      });
     }
     throw error;
+  }
+
+  /** The provider a hosted tool's result names, which decides its catalog
+   *  price: the name this client was built under. */
+  private hostedToolProvider(): string {
+    return this.config.provider ?? "openai-responses";
+  }
+
+  /** The stream's events. The SDK sends the request when the stream is
+   *  first read, so an HTTP error arrives here, and it gets the same
+   *  mapping as on the sync path. */
+  private async *readEvents(
+    stream: AsyncIterable<ResponseStreamEvent>,
+  ): AsyncGenerator<ResponseStreamEvent> {
+    try {
+      for await (const event of stream) {
+        yield event;
+      }
+    } catch (error) {
+      this.rethrowAsSmolError(error);
+    }
+  }
+
+  /** The error for a `response.failed` event: the reply stopped, and what
+   *  streamed before it is not a reply. */
+  private failedResponseError(event: any): SmolError {
+    const error = event.response?.error;
+    const message =
+      typeof error?.message === "string" && error.message !== ""
+        ? error.message
+        : "The response failed.";
+    return this.smolErrorForCode(message, {
+      ...providerErrorFields(error?.code, error?.param),
+      cause: event,
+    });
   }
 
   async _textSync(config: SmolConfig): Promise<Result<PromptResult>> {
@@ -363,7 +445,7 @@ export class SmolOpenAiResponses extends BaseClient implements SmolClient {
     }
 
     const { usage, cost } = this.calculateUsageAndCost(response.usage);
-    const parsed = parseOpenAIResponsesHostedTools(response, "openai-responses");
+    const parsed = parseOpenAIResponsesHostedTools(response, this.hostedToolProvider());
     const { results: hostedToolResults, cost: finalCost } = applyHostedToolCost(
       parsed,
       cost,
@@ -433,7 +515,7 @@ export class SmolOpenAiResponses extends BaseClient implements SmolClient {
     // matched to the item that followed it.
     const outputItems: any[] = [];
 
-    for await (const event of stream as AsyncIterable<ResponseStreamEvent>) {
+    for await (const event of this.readEvents(stream as AsyncIterable<ResponseStreamEvent>)) {
       if (
         event.type === "response.completed" ||
         event.type === "response.incomplete"
@@ -441,6 +523,12 @@ export class SmolOpenAiResponses extends BaseClient implements SmolClient {
         finalResponse = (event as any).response;
       }
       switch (event.type) {
+        // The SDK does not throw on this event. The text and tool calls that
+        // came before it are not a reply.
+        case "response.failed": {
+          throw this.failedResponseError(event);
+        }
+
         case "response.output_text.delta": {
           content += event.delta;
           yield { type: "text", text: event.delta };
@@ -520,6 +608,13 @@ export class SmolOpenAiResponses extends BaseClient implements SmolClient {
       }
     }
 
+    // A reply is finished only by response.completed or response.incomplete.
+    // Without either, the connection stopped partway, and the text and tool
+    // calls so far may be cut short.
+    if (finalResponse === undefined) {
+      throw new SmolError(RESPONSE_STREAM_ENDED_EARLY);
+    }
+
     this.logger.debug("Streaming response completed from OpenAI Responses API");
     this.statelogClient?.promptResponse({ content, usage, cost });
 
@@ -535,11 +630,20 @@ export class SmolOpenAiResponses extends BaseClient implements SmolClient {
 
     const logprobs = fromOpenAILogprobs(logprobEntries);
 
+    // The finished response carries the hosted tool calls (web search), as
+    // the sync path's does.
+    const { results: hostedToolResults, cost: finalCost } = applyHostedToolCost(
+      parseOpenAIResponsesHostedTools(finalResponse, this.hostedToolProvider()),
+      cost,
+      this.getModel(),
+      this.config.modelData,
+    );
+
     const result: PromptResult = {
       output: content || null,
       toolCalls,
       usage,
-      cost,
+      cost: finalCost,
       model: this.getModel(),
       stopReason: normalizeOpenAIResponsesStopReason(
         finalResponse?.status,
@@ -549,6 +653,9 @@ export class SmolOpenAiResponses extends BaseClient implements SmolClient {
     };
     if (rawStopReason) {
       result.rawStopReason = rawStopReason;
+    }
+    if (hostedToolResults.length > 0) {
+      result.hostedToolResults = hostedToolResults;
     }
     if (logprobs !== undefined) {
       result.logprobs = logprobs;
