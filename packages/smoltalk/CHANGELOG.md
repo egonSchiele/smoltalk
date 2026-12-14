@@ -1,5 +1,9 @@
 # Changelog
 
+## smoltalk 0.23.0 (2026-12-14)
+
+Add openai-subscription provider for ChatGPT plan usage
+
 ## smoltalk 0.22.0 (2026-12-12)
 
 - update models
