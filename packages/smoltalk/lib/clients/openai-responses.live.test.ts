@@ -12,7 +12,7 @@ import { liveProviderSuite } from "./liveTestHelpers.js";
 liveProviderSuite({
   name: "OpenAI Responses",
   envKey: "OPENAI_API_KEY",
-  model: "gpt-4o-mini",
+  model: "gpt-5.4-mini",
   provider: "openai-responses",
   strictResponseFormat: true,
 });

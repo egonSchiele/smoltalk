@@ -7,6 +7,6 @@ import { liveProviderSuite } from "./liveTestHelpers.js";
 liveProviderSuite({
   name: "OpenAI (Chat Completions)",
   envKey: "OPENAI_API_KEY",
-  model: "gpt-4o-mini",
+  model: "gpt-5.4-mini",
   strictResponseFormat: true,
 });

@@ -18,7 +18,7 @@ import type { PromptResult, SmolConfig } from "../types.js";
 liveProviderSuite({
   name: "Anthropic",
   envKey: "ANTHROPIC_API_KEY",
-  model: "claude-haiku-4-5-20251001",
+  model: "claude-haiku-5-5",
   thinkingModel: "claude-sonnet-4-6",
 });
 
@@ -29,7 +29,7 @@ describe.runIf(haveKey).concurrent("Anthropic - prompt caching", () => {
     "writes a cache on first call and reads it on second call",
     { timeout: 60_000 },
     async () => {
-      // Haiku 4.5's minimum cacheable prefix is 4096 tokens — below that,
+      // Haiku 5.5's minimum cacheable prefix is 512 tokens — below that,
       // Anthropic silently declines to cache (cache_creation stays 0, no error).
       // 800 repeats is ~4800 tokens, comfortably over the floor. A per-run nonce
       // makes the cached prefix unique so a warm cache from a recent CI run
@@ -39,7 +39,7 @@ describe.runIf(haveKey).concurrent("Anthropic - prompt caching", () => {
         `Session ${nonce}. ` + "You are a helpful assistant. ".repeat(800);
 
       const r1 = await text({
-        model: "claude-haiku-4-5-20251001",
+        model: "claude-haiku-5-5",
         messages: [new SystemMessage(longSystem), userMessage("hi")],
       });
       expect(r1.success).toBe(true);
@@ -47,7 +47,7 @@ describe.runIf(haveKey).concurrent("Anthropic - prompt caching", () => {
       expect(r1.value.usage?.cacheCreationInputTokens ?? 0).toBeGreaterThan(0);
 
       const r2 = await text({
-        model: "claude-haiku-4-5-20251001",
+        model: "claude-haiku-5-5",
         messages: [new SystemMessage(longSystem), userMessage("again")],
       });
       expect(r2.success).toBe(true);
