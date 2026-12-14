@@ -154,7 +154,7 @@ describe("OpenAI Responses stopReason", () => {
       yield { type: "response.output_text.delta", delta: "hi" };
       yield { type: "response.completed", response: { status: "completed", usage } };
     }
-    (c as any).client = { responses: { stream: () => fake() } };
+    (c as any).client = { responses: { create: async () => fake() } };
     const done = await collectDone(
       c._textStream({ model: "gpt-4o", messages: [userMessage("hi")] } as any),
     );

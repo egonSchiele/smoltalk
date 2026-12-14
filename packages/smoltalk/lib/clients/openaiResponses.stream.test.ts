@@ -14,7 +14,7 @@ async function toolCallsFromStream(events: any[]) {
     messages: [],
     apiKey: { openAi: "k" },
   });
-  (provider as any).client.responses.stream = () => {
+  (provider as any).client.responses.create = async () => {
     async function* gen() {
       for (const event of events) {
         yield event;
@@ -106,7 +106,7 @@ describe("SmolOpenAiResponses streamed hosted tools", () => {
       messages: [],
       apiKey: { openAi: "k" },
     });
-    (provider as any).client.responses.stream = () => {
+    (provider as any).client.responses.create = async () => {
       async function* gen() {
         yield {
           type: "response.completed",
@@ -177,7 +177,7 @@ describe("SmolOpenAiResponses stream failures", () => {
       messages: [],
       apiKey: { openAi: "k" },
     });
-    (provider as any).client.responses.stream = () => {
+    (provider as any).client.responses.create = async () => {
       async function* gen(): AsyncGenerator<never> {
         throw new OpenAI.RateLimitError(
           429,

@@ -377,9 +377,8 @@ export class SmolOpenAiResponses extends BaseClient implements SmolClient {
     return this.config.provider ?? "openai-responses";
   }
 
-  /** The stream's events. The SDK sends the request when the stream is
-   *  first read, so an HTTP error arrives here, and it gets the same
-   *  mapping as on the sync path. */
+  /** The stream's events. An error partway through the stream gets the
+   *  same mapping as on the sync path. */
   private async *readEvents(
     stream: AsyncIterable<ResponseStreamEvent>,
   ): AsyncGenerator<ResponseStreamEvent> {
@@ -493,11 +492,17 @@ export class SmolOpenAiResponses extends BaseClient implements SmolClient {
     this.statelogClient?.promptRequest(request);
 
     const signal = this.getAbortSignal(config);
+    // The raw events, not the SDK's `responses.stream()` helper: its
+    // accumulator throws on any event type it doesn't know ("Unhandled
+    // response stream event: unknown"), and providers send new ones, such
+    // as the ChatGPT plan's `response.metadata`. This loop builds the reply
+    // from the events itself and skips the ones it doesn't use.
     let stream;
     try {
-      stream = this.client.responses.stream(request, {
-        ...(signal && { signal }),
-      });
+      stream = await this.client.responses.create(
+        { ...request, stream: true },
+        { ...(signal && { signal }) },
+      );
     } catch (error) {
       this.rethrowAsSmolError(error);
     }
