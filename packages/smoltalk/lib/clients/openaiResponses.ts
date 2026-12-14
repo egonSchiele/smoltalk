@@ -613,6 +613,13 @@ export class SmolOpenAiResponses extends BaseClient implements SmolClient {
       }
     }
 
+    // The SDK's raw stream ends quietly when its signal is aborted. Without
+    // this, a reply the caller cancelled would look like a dropped
+    // connection, which callers retry.
+    if (signal?.aborted) {
+      this.rethrowAsSmolError(new OpenAI.APIUserAbortError());
+    }
+
     // A reply is finished only by response.completed or response.incomplete.
     // Without either, the connection stopped partway, and the text and tool
     // calls so far may be cut short.

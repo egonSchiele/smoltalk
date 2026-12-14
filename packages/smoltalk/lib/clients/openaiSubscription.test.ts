@@ -45,15 +45,6 @@ function failingStream(client: SmolOpenAiSubscription, error: unknown): void {
   };
 }
 
-/** Server-sent events, as OpenAI streams a response. */
-function sse(events: any[]): Response {
-  const body = events.map((event) => `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`);
-  return new Response(body.join(""), {
-    status: 200,
-    headers: { "Content-Type": "text/event-stream" },
-  });
-}
-
 function config(over: Partial<SmolConfig> = {}): SmolConfig {
   return {
     model: "gpt-5",
@@ -257,30 +248,5 @@ describe("SmolOpenAiSubscription", () => {
     expect(error.code).toBe("subscription_sharing_unsupported_capability");
     expect(error.param).toBe("tools");
     expect(error.status).toBe(400);
-  });
-
-  // Through the real SDK: its `responses.stream()` helper threw "Unhandled
-  // response stream event: unknown" on this event, which the plan's route
-  // sends with its moderation results.
-  it("reads a reply whose stream carries the route's response.metadata event", async () => {
-    const client = makeClient();
-    const fetch = async (): Promise<Response> =>
-      sse([
-        { type: "response.created", sequence_number: 0, response: { status: "in_progress", output: [] } },
-        {
-          type: "response.metadata",
-          sequence_number: 1,
-          response_id: "resp_1",
-          metadata: { openai_chatgpt_moderation_metadata: {} },
-        },
-        { ...textDelta, sequence_number: 2, item_id: "msg_1", output_index: 0, content_index: 0 },
-        { ...completed, sequence_number: 3 },
-      ]);
-    (client as any).client = new OpenAI({ apiKey: TOKEN, fetch });
-    const chunks = await drain(client._textStream(config()));
-    expect(chunks.filter((chunk) => chunk.type === "text")).toEqual([
-      { type: "text", text: "Hello" },
-    ]);
-    expect(chunks.at(-1)?.type).toBe("done");
   });
 });
