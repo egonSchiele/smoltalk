@@ -36,7 +36,10 @@ describe("validateHostedTools", () => {
   });
   it("names the override provider in the rejection message", () => {
     const msg = validateHostedTools(["web_search"], "gpt-4o-mini", "openai");
-    expect(msg).toContain("(openai)");
+    expect(msg).toContain("the openai provider doesn't offer for gpt-4o-mini");
+  });
+  it("accepts web_search on openai-subscription", () => {
+    expect(validateHostedTools(["web_search"], "gpt-5", "openai-subscription")).toBeNull();
   });
 });
 
