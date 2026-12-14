@@ -1,12 +1,11 @@
 import type { ClientOptions } from "openai";
-import { SmolOpenAiResponses } from "./openaiResponses.js";
+import { RESPONSE_STREAM_ENDED_EARLY, SmolOpenAiResponses } from "./openaiResponses.js";
 import {
   CostEstimate,
   PromptResult,
   Result,
   SmolConfig,
   TokenUsage,
-  failure,
   success,
 } from "../types.js";
 import { SmolError, SmolQuotaError, type SmolErrorOptions } from "../smolError.js";
@@ -17,9 +16,20 @@ import { getLogger } from "../util/logger.js";
  *  `OPENAI_BASE_URL` never applies. */
 export const OPENAI_SUBSCRIPTION_BASE_URL = "https://api.openai.com/v1";
 
+/** What a subscription client says when it has no token. */
+export const OPENAI_SUBSCRIPTION_TOKEN_MISSING =
+  "No ChatGPT access token provided. Please provide one in the config using apiKey.openAiSubscription, or set the OPENAI_SUBSCRIPTION_TOKEN environment variable.";
+
+/** Fields already warned about. `text()` builds a new client for every
+ *  call, so the record is kept for the process: a caller that sets
+ *  `maxTokens` on every call is told once. */
+const warnedFields: string[] = [];
+
 /** Request fields the subscription route refuses (OpenAI's preview
  *  limitations for ChatGPT plan usage). Each is left out of the request,
- *  with one warning per client. */
+ *  with one warning per process. `include` is not on OpenAI's list, so
+ *  logprobs still go out without `top_logprobs`, and so does
+ *  `reasoning.encrypted_content`. */
 export const OPENAI_SUBSCRIPTION_REFUSED_FIELDS = [
   "background",
   "conversation",
@@ -56,14 +66,10 @@ export const OPENAI_SUBSCRIPTION_REFUSED_FIELDS = [
  *   `SmolQuotaError`.
  */
 export class SmolOpenAiSubscription extends SmolOpenAiResponses {
-  private warnedFields: string[] = [];
-
   protected clientOptions(config: SmolConfig): ClientOptions {
     const apiKey = resolveApiKey("openai-subscription", config);
     if (!apiKey) {
-      throw new SmolError(
-        "openai-subscription: a ChatGPT access token is required (config.apiKey.openAiSubscription or OPENAI_SUBSCRIPTION_TOKEN).",
-      );
+      throw new SmolError(OPENAI_SUBSCRIPTION_TOKEN_MISSING);
     }
     return {
       apiKey,
@@ -87,14 +93,17 @@ export class SmolOpenAiSubscription extends SmolOpenAiResponses {
   }
 
   /** The route takes only streamed requests, so a sync call streams and
-   *  returns the finished reply. */
+   *  returns the finished reply. The stream throws on every failure, as
+   *  the parent's sync path does. */
   async _textSync(config: SmolConfig): Promise<Result<PromptResult>> {
     for await (const chunk of this._textStream(config)) {
       if (chunk.type === "done") {
         return success(chunk.result);
       }
     }
-    return failure("The response stream ended before the response finished.");
+    // Not reached: the stream ends with `done` or throws. Thrown, like the
+    // real failures, so a caller never sees this one in another form.
+    throw new SmolError(RESPONSE_STREAM_ENDED_EARLY);
   }
 
   /** Token counts only: there is no price to report. */
@@ -113,10 +122,10 @@ export class SmolOpenAiSubscription extends SmolOpenAiResponses {
   }
 
   private warnDropped(field: string): void {
-    if (this.warnedFields.includes(field)) {
+    if (warnedFields.includes(field)) {
       return;
     }
-    this.warnedFields.push(field);
+    warnedFields.push(field);
     getLogger().warn(
       `openai-subscription does not accept ${field}; leaving it out of the request.`,
     );

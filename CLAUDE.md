@@ -359,9 +359,18 @@ subscription?".
   from the environment otherwise, and an `OPENAI_ADMIN_KEY` would replace
   the token in the `Authorization` header.
 - **Request.** `buildRequest` calls the parent's, then removes
-  `OPENAI_SUBSCRIPTION_REFUSED_FIELDS` (OpenAI's preview limitations) with
-  one warning each, and sets `store: false`. Removing after the parent also
-  removes fields a caller passed in `rawAttributes`.
+  `OPENAI_SUBSCRIPTION_REFUSED_FIELDS` (OpenAI's preview limitations) and
+  sets `store: false`. Removing after the parent also removes fields a
+  caller passed in `rawAttributes`. The warning for each field is kept in a
+  module-level list, because `text()` builds a new client for every call:
+  per instance, a caller setting `maxTokens` would be warned on every call.
+  `include` is not on OpenAI's list, so logprobs (without `top_logprobs`)
+  and `reasoning.encrypted_content` still go out.
+- **Web search.** The hosted-tool catalog matches providers exactly, so
+  `openai-subscription` has its own `web_search` entry, priced `free` so no
+  cost is estimated. The parent's stream path parses hosted tool results
+  from the finished response, under the client's provider name, as the sync
+  path does; the subscription's sync path is that stream path.
 - **Streaming only.** The route refuses unstreamed requests, so `_textSync`
   reads `_textStream` and returns its `done` result.
 - **No cost.** The plan or the user's ChatGPT credits pay, and no response
@@ -371,13 +380,15 @@ subscription?".
 - **Errors.** `subscription_sharing_usage_limit_exceeded` is a
   `SmolQuotaError`, like `insufficient_quota`. Callers must not retry it.
 
-Two behaviours of the parent apply to every Responses user. A stream counts
-as finished only on `response.completed` or `response.incomplete`:
+Some behaviours of the parent apply to every Responses user. A stream
+counts as finished only on `response.completed` or `response.incomplete`:
 `response.failed` raises its error (the SDK does not throw on it), and a
-stream that ends with neither raises "The response stream ended before the
-response finished." Errors raised while the stream is read go through
-`rethrowAsSmolError`, because the SDK sends the request on the first read.
-Every `SmolError` from OpenAI keeps the provider's `code` and `param`.
+stream that ends with neither raises `RESPONSE_STREAM_ENDED_EARLY`, whose
+"stream ended" lets Agency retry it as a dropped connection. Errors raised
+while the stream is read go through `rethrowAsSmolError`, because the SDK
+sends the request on the first read. A streamed reply reports hosted tool
+results and their cost, as a sync one does. Every `SmolError` from OpenAI
+keeps the provider's `code` and `param`.
 
 ## Custom Models & Pricing
 

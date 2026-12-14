@@ -206,11 +206,13 @@ option: nothing outside the subclass asks "is this a subscription?". It
 takes the token from `apiKey.openAiSubscription` or
 `OPENAI_SUBSCRIPTION_TOKEN` and never from `OPENAI_API_KEY`, pins
 `https://api.openai.com/v1` with no organization, project or admin key,
-removes `OPENAI_SUBSCRIPTION_REFUSED_FIELDS` with a warning, sets
-`store: false`, always streams, reports no cost, and raises `SmolQuotaError`
-for `subscription_sharing_usage_limit_exceeded`. On every Responses client,
-`response.failed` and a stream with no terminal event raise an error, and
-`SmolError` keeps OpenAI's `code` and `param`. See CLAUDE.md for why.
+removes `OPENAI_SUBSCRIPTION_REFUSED_FIELDS` with one warning per field per
+process, sets `store: false`, always streams, reports no cost, offers hosted
+web search through its own catalog entry, and raises `SmolQuotaError` for
+`subscription_sharing_usage_limit_exceeded`. On every Responses client,
+`response.failed` and a stream with no terminal event raise an error, the
+stream path reports hosted tool results, and `SmolError` keeps OpenAI's
+`code` and `param`. See CLAUDE.md for why.
 
 ## Custom Models & Pricing
 

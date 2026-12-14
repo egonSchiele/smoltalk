@@ -98,6 +98,47 @@ describe("SmolOpenAiResponses streamed function calls", () => {
   });
 });
 
+describe("SmolOpenAiResponses streamed hosted tools", () => {
+  it("reports a web search from the finished response, priced as on the sync path", async () => {
+    const provider = new SmolOpenAiResponses({
+      model: "gpt-4o",
+      provider: "openai-responses",
+      messages: [],
+      apiKey: { openAi: "k" },
+    });
+    (provider as any).client.responses.stream = () => {
+      async function* gen() {
+        yield {
+          type: "response.completed",
+          response: {
+            status: "completed",
+            output: [{ type: "web_search_call", action: { query: "weather" } }],
+            usage: { input_tokens: 1, output_tokens: 1 },
+          },
+        };
+      }
+      return gen();
+    };
+    let result: any;
+    for await (const chunk of provider._textStream({
+      model: "gpt-4o",
+      provider: "openai-responses",
+      messages: [userMessage("hi")],
+    } as SmolConfig)) {
+      if (chunk.type === "done") {
+        result = chunk.result;
+      }
+    }
+
+    expect(result.hostedToolResults?.[0]).toMatchObject({
+      tool: "web_search",
+      provider: "openai-responses",
+      callCount: 1,
+    });
+    expect(result.cost?.hostedToolsCost).toBe(0.01);
+  });
+});
+
 describe("SmolOpenAiResponses stream failures", () => {
   it("raises an error for response.failed, even after text and a tool call", async () => {
     const failed = {

@@ -3,6 +3,8 @@ import OpenAI from "openai";
 import { getClient } from "../client.js";
 import { systemMessage, userMessage } from "../classes/message/index.js";
 import { SmolQuotaError } from "../smolError.js";
+import { getLogger } from "../util/logger.js";
+import { validateHostedTools } from "../util/hostedTools.js";
 import type { SmolConfig, StreamChunk } from "../types.js";
 import {
   OPENAI_SUBSCRIPTION_BASE_URL,
@@ -145,6 +147,52 @@ describe("SmolOpenAiSubscription", () => {
     expect(request.store).toBe(false);
     expect(request.instructions).toBe("Be brief.");
     expect(request.model).toBe("gpt-5");
+  });
+
+  it("keeps logprobs but leaves out top_logprobs, which the route refuses", async () => {
+    const client = makeClient();
+    const requests = fakeStream(client, [textDelta, completed]);
+    await drain(client._textStream(config({ logprobs: { top: 3 } })));
+    expect(requests[0].include).toContain("message.output_text.logprobs");
+    expect(requests[0]).not.toHaveProperty("top_logprobs");
+  });
+
+  it("warns about a dropped field once per process, not once per client", async () => {
+    const warn = vi.spyOn(getLogger(), "warn");
+    for (let call = 0; call < 2; call++) {
+      const client = makeClient();
+      fakeStream(client, [textDelta, completed]);
+      await drain(client._textStream(config({ rawAttributes: { truncation: "auto" } })));
+    }
+    const truncationWarnings = warn.mock.calls.filter((args) =>
+      String(args[0]).includes("truncation"),
+    );
+    expect(truncationWarnings).toHaveLength(1);
+    warn.mockRestore();
+  });
+
+  it("offers hosted web search and reports its results with no cost", async () => {
+    expect(validateHostedTools(["web_search"], "gpt-5", "openai-subscription")).toBeNull();
+    const client = makeClient();
+    const searched = {
+      type: "response.completed",
+      response: {
+        status: "completed",
+        output: [{ type: "web_search_call", action: { query: "weather" } }],
+        usage: { input_tokens: 10, output_tokens: 2, total_tokens: 12 },
+      },
+    };
+    const requests = fakeStream(client, [textDelta, searched]);
+    const result = await client._textSync(config({ hostedTools: ["web_search"] }));
+    expect(requests[0].tools).toContainEqual({ type: "web_search" });
+    expect(result.success).toBe(true);
+    if (!result.success) return;
+    expect(result.value.hostedToolResults?.[0]).toMatchObject({
+      tool: "web_search",
+      provider: "openai-subscription",
+      queries: ["weather"],
+    });
+    expect(result.value.cost).toBeUndefined();
   });
 
   it("streams a sync call and reports token counts with no cost", async () => {

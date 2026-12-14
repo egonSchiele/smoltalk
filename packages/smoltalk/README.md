@@ -372,11 +372,14 @@ How it differs from `openai-responses`:
   `OPENAI_API_KEY`, so a subscription request is never paid by an API key.
 - **The address** is always `https://api.openai.com/v1`. `OPENAI_BASE_URL`,
   `OPENAI_ORG_ID`, `OPENAI_PROJECT_ID` and `OPENAI_ADMIN_KEY` are ignored.
-- **Fields the route refuses are left out**, with one warning each:
-  `maxTokens` (`max_output_tokens`), `temperature`, `top_p`, `metadata`,
-  `user`, `previous_response_id` and the others in
+- **Fields the route refuses are left out**, with one warning per field per
+  process: `maxTokens` (`max_output_tokens`), `temperature`, `top_p`,
+  `metadata`, `user`, `previous_response_id` and the others in
   `OPENAI_SUBSCRIPTION_REFUSED_FIELDS`. So code written for any provider runs
-  unchanged, but there is no output cap.
+  unchanged, but there is no output cap. `logprobs` still works, without
+  `top` alternatives (`top_logprobs` is refused).
+- **Hosted web search** (`hostedTools: ["web_search"]`) is offered, with no
+  cost. OpenAI applies the account's policy, so it can still be refused.
 - **Every request streams**, with `store: false`. `textSync` streams and
   returns the finished reply.
 - **No cost.** The plan, or ChatGPT credits the user allowed, pays, and no

@@ -16,7 +16,10 @@ import { SmolGoogle } from "./clients/google.js";
 import { SmolOllama } from "./clients/ollama.js";
 import { SmolOpenAi } from "./clients/openai.js";
 import { SmolOpenAiResponses } from "./clients/openaiResponses.js";
-import { SmolOpenAiSubscription } from "./clients/openaiSubscription.js";
+import {
+  OPENAI_SUBSCRIPTION_TOKEN_MISSING,
+  SmolOpenAiSubscription,
+} from "./clients/openaiSubscription.js";
 import { SmolOpenAiCompat } from "./clients/openaiCompat.js";
 import { SmolOpenRouter } from "./clients/openrouter.js";
 import { SmolDeepInfra } from "./clients/deepinfra.js";
@@ -116,9 +119,7 @@ export function getClient(config: SmolClientConfig) {
       return new SmolOpenAiResponses(clientConfig);
     case "openai-subscription":
       if (!resolvedKeys.openAiSubscription) {
-        throw new SmolError(
-          "No ChatGPT access token provided. Please provide one in the config using apiKey.openAiSubscription, or set the OPENAI_SUBSCRIPTION_TOKEN environment variable.",
-        );
+        throw new SmolError(OPENAI_SUBSCRIPTION_TOKEN_MISSING);
       }
       return new SmolOpenAiSubscription(clientConfig);
     case "google":

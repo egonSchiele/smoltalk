@@ -42,7 +42,7 @@ export function validateHostedTools(
       if (!effectiveProvider) {
         effectiveProvider = getModel(model, modelData)?.provider ?? "unknown";
       }
-      let err = `${name} is a hosted capability; ${model} (${effectiveProvider}) doesn't offer it — pass a search function as a tool instead.`;
+      let err = `${name} is a hosted capability that the ${effectiveProvider} provider doesn't offer for ${model} — pass a search function as a tool instead.`;
       if (effectiveProvider === "openai") {
         err += " You can also use the provider 'openai-responses' to access hosted tools for OpenAI models (you're currently using the base 'openai' provider).";
       }

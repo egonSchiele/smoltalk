@@ -111,6 +111,12 @@ export function parseOpenAIResponsesHostedTools(
   return [webSearchResult(provider, { queries, sources, citations, callCount, raw })];
 }
 
+/** The error for a stream that ended with neither `response.completed` nor
+ *  `response.incomplete`. It says "stream ended" so a caller that sorts
+ *  transport drops by message (Agency does) can retry it. */
+export const RESPONSE_STREAM_ENDED_EARLY =
+  "The response stream ended before the response finished.";
+
 /** An OpenAI error's `code` and `param` as SmolError options, leaving out
  *  the ones the provider did not send. */
 function providerErrorFields(
@@ -365,6 +371,12 @@ export class SmolOpenAiResponses extends BaseClient implements SmolClient {
     throw error;
   }
 
+  /** The provider a hosted tool's result names, which decides its catalog
+   *  price: the name this client was built under. */
+  private hostedToolProvider(): string {
+    return this.config.provider ?? "openai-responses";
+  }
+
   /** The stream's events. The SDK sends the request when the stream is
    *  first read, so an HTTP error arrives here, and it gets the same
    *  mapping as on the sync path. */
@@ -433,7 +445,7 @@ export class SmolOpenAiResponses extends BaseClient implements SmolClient {
     }
 
     const { usage, cost } = this.calculateUsageAndCost(response.usage);
-    const parsed = parseOpenAIResponsesHostedTools(response, "openai-responses");
+    const parsed = parseOpenAIResponsesHostedTools(response, this.hostedToolProvider());
     const { results: hostedToolResults, cost: finalCost } = applyHostedToolCost(
       parsed,
       cost,
@@ -600,9 +612,7 @@ export class SmolOpenAiResponses extends BaseClient implements SmolClient {
     // Without either, the connection stopped partway, and the text and tool
     // calls so far may be cut short.
     if (finalResponse === undefined) {
-      throw new SmolError(
-        "The response stream ended before the response finished.",
-      );
+      throw new SmolError(RESPONSE_STREAM_ENDED_EARLY);
     }
 
     this.logger.debug("Streaming response completed from OpenAI Responses API");
@@ -620,11 +630,20 @@ export class SmolOpenAiResponses extends BaseClient implements SmolClient {
 
     const logprobs = fromOpenAILogprobs(logprobEntries);
 
+    // The finished response carries the hosted tool calls (web search), as
+    // the sync path's does.
+    const { results: hostedToolResults, cost: finalCost } = applyHostedToolCost(
+      parseOpenAIResponsesHostedTools(finalResponse, this.hostedToolProvider()),
+      cost,
+      this.getModel(),
+      this.config.modelData,
+    );
+
     const result: PromptResult = {
       output: content || null,
       toolCalls,
       usage,
-      cost,
+      cost: finalCost,
       model: this.getModel(),
       stopReason: normalizeOpenAIResponsesStopReason(
         finalResponse?.status,
@@ -634,6 +653,9 @@ export class SmolOpenAiResponses extends BaseClient implements SmolClient {
     };
     if (rawStopReason) {
       result.rawStopReason = rawStopReason;
+    }
+    if (hostedToolResults.length > 0) {
+      result.hostedToolResults = hostedToolResults;
     }
     if (logprobs !== undefined) {
       result.logprobs = logprobs;
