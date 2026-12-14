@@ -2,6 +2,7 @@ export * from "./clients/anthropic.js";
 export * from "./clients/google.js";
 export * from "./clients/openai.js";
 export * from "./clients/openaiResponses.js";
+export * from "./clients/openaiSubscription.js";
 export * from "./clients/baseClient.js";
 export * from "./clients/ollama.js";
 export * from "./clients/openaiCompat.js";
@@ -15,6 +16,7 @@ import { SmolGoogle } from "./clients/google.js";
 import { SmolOllama } from "./clients/ollama.js";
 import { SmolOpenAi } from "./clients/openai.js";
 import { SmolOpenAiResponses } from "./clients/openaiResponses.js";
+import { SmolOpenAiSubscription } from "./clients/openaiSubscription.js";
 import { SmolOpenAiCompat } from "./clients/openaiCompat.js";
 import { SmolOpenRouter } from "./clients/openrouter.js";
 import { SmolDeepInfra } from "./clients/deepinfra.js";
@@ -74,6 +76,7 @@ export function getClient(config: SmolClientConfig) {
   // but this lets getClient surface a clear error before construction.
   const resolvedKeys = {
     openAi: resolveApiKey("openai", config),
+    openAiSubscription: resolveApiKey("openai-subscription", config),
     google: resolveApiKey("google", config),
     anthropic: resolveApiKey("anthropic", config),
     ollama: resolveApiKey("ollama", config),
@@ -111,6 +114,13 @@ export function getClient(config: SmolClientConfig) {
         );
       }
       return new SmolOpenAiResponses(clientConfig);
+    case "openai-subscription":
+      if (!resolvedKeys.openAiSubscription) {
+        throw new SmolError(
+          "No ChatGPT access token provided. Please provide one in the config using apiKey.openAiSubscription, or set the OPENAI_SUBSCRIPTION_TOKEN environment variable.",
+        );
+      }
+      return new SmolOpenAiSubscription(clientConfig);
     case "google":
       if (!resolvedKeys.google) {
         throw new SmolError(

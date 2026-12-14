@@ -10,6 +10,7 @@ export const providers = [
   "ollama",
   "openai",
   "openai-responses",
+  "openai-subscription",
   "anthropic",
   "google",
   "replicate",
@@ -3440,9 +3441,14 @@ export function getDecisionModelForProvider(
  * "openrouter"/"openai-compat", custom registrations) are deliberately NOT
  * aliased: a same-named model under another provider must not lend its
  * pricing or capabilities across providers.
+ *
+ * "openai-subscription" is the same models on a ChatGPT plan. It shares their
+ * capabilities (reasoning, modalities); its client reports no cost, so the
+ * family's prices are never used for it.
  */
 const PROVIDER_FAMILY_ALIAS: Record<string, string> = {
   "openai-responses": "openai",
+  "openai-subscription": "openai",
 };
 
 /**

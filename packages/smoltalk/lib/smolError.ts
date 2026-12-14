@@ -14,6 +14,11 @@ export interface SmolErrorOptions {
   retryAfterMs?: number;
   /** Provider request id (`x-request-id` / `request-id`), useful for support tickets. */
   requestId?: string;
+  /** The provider's machine-readable error code, such as OpenAI's
+   *  `insufficient_quota`, when it sent one. */
+  code?: string;
+  /** The request field the provider blamed, such as OpenAI's `error.param`. */
+  param?: string;
   /** The underlying provider error this was derived from, if any. */
   cause?: unknown;
 }
@@ -49,6 +54,10 @@ export class SmolError extends Error {
   readonly retryAfterMs?: number;
   /** Provider request id (`x-request-id` / `request-id`), useful for support tickets. */
   readonly requestId?: string;
+  /** The provider's machine-readable error code, when it sent one. */
+  readonly code?: string;
+  /** The request field the provider blamed, when it named one. */
+  readonly param?: string;
 
   constructor(message: string, options: SmolErrorOptions = {}) {
     super(message);
@@ -57,6 +66,8 @@ export class SmolError extends Error {
     this.headers = options.headers;
     this.retryAfterMs = options.retryAfterMs;
     this.requestId = options.requestId;
+    this.code = options.code;
+    this.param = options.param;
     if (options.cause !== undefined) {
       // Explicit non-enumerable install. A plain `this.cause = options.cause`
       // would create an *enumerable* own property — `JSON.stringify(err)` and
@@ -88,6 +99,8 @@ export class SmolError extends Error {
       headers: this.headers,
       retryAfterMs: this.retryAfterMs,
       requestId: this.requestId,
+      code: this.code,
+      param: this.param,
     };
   }
 
@@ -101,6 +114,8 @@ export class SmolError extends Error {
   [Symbol.for("nodejs.util.inspect.custom")](): string {
     const fields: string[] = [`${this.name}: ${this.message}`];
     if (this.status !== undefined) fields.push(`status: ${this.status}`);
+    if (this.code !== undefined) fields.push(`code: ${JSON.stringify(this.code)}`);
+    if (this.param !== undefined) fields.push(`param: ${JSON.stringify(this.param)}`);
     if (this.requestId !== undefined)
       fields.push(`requestId: ${JSON.stringify(this.requestId)}`);
     if (this.retryAfterMs !== undefined)
@@ -156,6 +171,16 @@ export class SmolOverloadedError extends SmolError {
   constructor(message: string, options: SmolErrorOptions = {}) {
     super(message, options);
     this.name = "SmolOverloadedError";
+  }
+}
+
+/** The account's allowance or credit is used up, such as OpenAI's
+ *  `insufficient_quota`. It often comes as a 429, but waiting and retrying
+ *  will not help: the account holder has to add credit or raise a limit. */
+export class SmolQuotaError extends SmolError {
+  constructor(message: string, options: SmolErrorOptions = {}) {
+    super(message, options);
+    this.name = "SmolQuotaError";
   }
 }
 

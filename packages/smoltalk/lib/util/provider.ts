@@ -31,6 +31,7 @@ export function resolveProvider(
 type NestedKeyConfig = {
   apiKey?: {
     openAi?: string;
+    openAiSubscription?: string;
     google?: string;
     anthropic?: string;
     ollama?: string;
@@ -70,6 +71,10 @@ export function resolveApiKey(
     case "openai":
     case "openai-responses":
       return k?.openAi || env("OPENAI_API_KEY");
+    // A ChatGPT access token. Never OPENAI_API_KEY: a subscription request
+    // must not be paid by an API key.
+    case "openai-subscription":
+      return k?.openAiSubscription || env("OPENAI_SUBSCRIPTION_TOKEN");
     case "google":
       return k?.google || env("GEMINI_API_KEY");
     case "anthropic":

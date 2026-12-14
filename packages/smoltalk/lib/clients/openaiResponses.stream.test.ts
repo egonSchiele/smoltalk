@@ -1,5 +1,7 @@
 import { describe, it, expect } from "vitest";
+import OpenAI from "openai";
 import { SmolOpenAiResponses } from "./openaiResponses.js";
+import { SmolError, SmolQuotaError } from "../smolError.js";
 import { userMessage } from "../classes/message/index.js";
 import type { SmolConfig } from "../types.js";
 
@@ -93,5 +95,73 @@ describe("SmolOpenAiResponses streamed function calls", () => {
     expect(toolCalls).toHaveLength(1);
     expect(toolCalls[0].name).toBe("add");
     expect(toolCalls[0].arguments).toEqual({ a: 1, b: 2 });
+  });
+});
+
+describe("SmolOpenAiResponses stream failures", () => {
+  it("raises an error for response.failed, even after text and a tool call", async () => {
+    const failed = {
+      type: "response.failed",
+      response: {
+        status: "failed",
+        output: [],
+        error: { code: "server_error", message: "Something went wrong." },
+      },
+    };
+    const error = await toolCallsFromStream([
+      { type: "response.output_text.delta", delta: "Partial" },
+      addedItem,
+      ...argumentEvents,
+      failed,
+    ]).catch((err) => err);
+
+    expect(error).toBeInstanceOf(SmolError);
+    expect(error.message).toBe("Something went wrong.");
+    expect(error.code).toBe("server_error");
+  });
+
+  it("raises an error when the stream ends with no completed or incomplete event", async () => {
+    const error = await toolCallsFromStream([addedItem, ...argumentEvents, doneItem]).catch(
+      (err) => err,
+    );
+
+    expect(error).toBeInstanceOf(SmolError);
+    expect(error.message).toMatch(/stream ended before the response finished/);
+  });
+
+  it("maps an API error raised while the stream is read", async () => {
+    const provider = new SmolOpenAiResponses({
+      model: "gpt-4o",
+      provider: "openai-responses",
+      messages: [],
+      apiKey: { openAi: "k" },
+    });
+    (provider as any).client.responses.stream = () => {
+      async function* gen(): AsyncGenerator<never> {
+        throw new OpenAI.RateLimitError(
+          429,
+          { code: "insufficient_quota", message: "You exceeded your current quota." },
+          undefined,
+          new Headers(),
+        );
+      }
+      return gen();
+    };
+    let error: any;
+    try {
+      for await (const _chunk of provider._textStream({
+        model: "gpt-4o",
+        provider: "openai-responses",
+        messages: [userMessage("hi")],
+      } as SmolConfig)) {
+        // Nothing arrives before the error.
+      }
+    } catch (err) {
+      error = err;
+    }
+
+    expect(error).toBeInstanceOf(SmolQuotaError);
+    expect(error.status).toBe(429);
+    expect(error.code).toBe("insufficient_quota");
   });
 });

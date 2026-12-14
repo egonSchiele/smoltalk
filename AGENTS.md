@@ -198,6 +198,20 @@ bytes directly, avoiding the ~1.3× base64 round-trip that inline attachments
 `{ kind: "url" }` fetches arbitrary http(s) URLs — do not pass untrusted paths
 or URLs. See `lib/files.ts` and `docs/superpowers/specs/2026-06-30-files-api-design.md`.
 
+## ChatGPT subscriptions (`openai-subscription`)
+
+`SmolOpenAiSubscription` (`lib/clients/openaiSubscription.ts`) is the
+Responses client paid from a user's ChatGPT plan. It is a provider, not an
+option: nothing outside the subclass asks "is this a subscription?". It
+takes the token from `apiKey.openAiSubscription` or
+`OPENAI_SUBSCRIPTION_TOKEN` and never from `OPENAI_API_KEY`, pins
+`https://api.openai.com/v1` with no organization, project or admin key,
+removes `OPENAI_SUBSCRIPTION_REFUSED_FIELDS` with a warning, sets
+`store: false`, always streams, reports no cost, and raises `SmolQuotaError`
+for `subscription_sharing_usage_limit_exceeded`. On every Responses client,
+`response.failed` and a stream with no terminal event raise an error, and
+`SmolError` keeps OpenAI's `code` and `param`. See CLAUDE.md for why.
+
 ## Custom Models & Pricing
 
 Cost tracking reads pricing from the model registry in `lib/models.ts`.
