@@ -4,7 +4,7 @@ import { userMessage } from "../classes/message/index.js";
 import type { SmolConfig } from "../types.js";
 
 // The Responses sync path awaits `responses.create(...)`; the stream path
-// iterates `responses.stream(...)`. These drivers feed canned values into the
+// iterates `responses.create({ stream: true })`. These drivers feed canned values into the
 // real _textSync / _textStream so the logprobs mapping runs without a network
 // call.
 class LogprobProvider extends SmolOpenAiResponses {
@@ -35,7 +35,7 @@ async function textSyncWith(response: any, config: Partial<SmolConfig>) {
 
 async function lastChunkOfStreamWith(events: any[], config: Partial<SmolConfig>) {
   const provider = logprobProvider();
-  (provider as any).client.responses.stream = () => {
+  (provider as any).client.responses.create = async () => {
     async function* gen() {
       for (const event of events) {
         yield event;

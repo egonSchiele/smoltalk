@@ -108,7 +108,7 @@ describe("SmolOpenAiResponses encrypted reasoning", () => {
 
   it("a streamed reply keeps the reasoning item", async () => {
     const client = provider(REASONING_MODEL);
-    (client as any).client.responses.stream = () => {
+    (client as any).client.responses.create = async () => {
       async function* gen() {
         yield { type: "response.output_item.done", item };
         yield { type: "response.output_item.done", item: call };

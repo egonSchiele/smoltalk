@@ -22,10 +22,10 @@ function makeClient(): SmolOpenAiSubscription {
   });
 }
 
-/** Replaces the SDK's stream call. Returns the requests it was given. */
+/** Replaces the SDK's streaming create call. Returns the requests it was given. */
 function fakeStream(client: SmolOpenAiSubscription, events: any[]): any[] {
   const requests: any[] = [];
-  (client as any).client.responses.stream = (request: any) => {
+  (client as any).client.responses.create = async (request: any) => {
     requests.push(request);
     async function* gen() {
       for (const event of events) {
@@ -37,13 +37,11 @@ function fakeStream(client: SmolOpenAiSubscription, events: any[]): any[] {
   return requests;
 }
 
-/** Replaces the SDK's stream call with one that fails when it is read. */
+/** Replaces the SDK's streaming create call with one whose request fails,
+ *  as an HTTP error does before the stream opens. */
 function failingStream(client: SmolOpenAiSubscription, error: unknown): void {
-  (client as any).client.responses.stream = () => {
-    async function* gen(): AsyncGenerator<never> {
-      throw error;
-    }
-    return gen();
+  (client as any).client.responses.create = async () => {
+    throw error;
   };
 }
 

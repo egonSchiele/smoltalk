@@ -384,9 +384,16 @@ Some behaviours of the parent apply to every Responses user. A stream
 counts as finished only on `response.completed` or `response.incomplete`:
 `response.failed` raises its error (the SDK does not throw on it), and a
 stream that ends with neither raises `RESPONSE_STREAM_ENDED_EARLY`, whose
-"stream ended" lets Agency retry it as a dropped connection. Errors raised
-while the stream is read go through `rethrowAsSmolError`, because the SDK
-sends the request on the first read. A streamed reply reports hosted tool
+"stream ended" lets Agency retry it as a dropped connection. The stream is
+read as raw events, from `responses.create({ stream: true })`. Do not go
+back to the SDK's `responses.stream()` helper: it throws on any event type
+it does not know, and the ChatGPT plan's route sends one
+(`response.metadata`). The loop skips the events it does not use. The raw
+stream ends quietly when the caller's signal is aborted, so the loop checks
+the signal afterwards and raises "Request was aborted." instead of
+`RESPONSE_STREAM_ENDED_EARLY`. An HTTP error arrives when `create` is
+awaited and an error partway through arrives while the stream is read; both
+go through `rethrowAsSmolError`. A streamed reply reports hosted tool
 results and their cost, as a sync one does. Every `SmolError` from OpenAI
 keeps the provider's `code` and `param`.
 

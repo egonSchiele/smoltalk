@@ -14,7 +14,7 @@ async function toolCallsFromStream(events: any[]) {
     messages: [],
     apiKey: { openAi: "k" },
   });
-  (provider as any).client.responses.stream = () => {
+  (provider as any).client.responses.create = async () => {
     async function* gen() {
       for (const event of events) {
         yield event;
@@ -106,7 +106,7 @@ describe("SmolOpenAiResponses streamed hosted tools", () => {
       messages: [],
       apiKey: { openAi: "k" },
     });
-    (provider as any).client.responses.stream = () => {
+    (provider as any).client.responses.create = async () => {
       async function* gen() {
         yield {
           type: "response.completed",
@@ -177,7 +177,7 @@ describe("SmolOpenAiResponses stream failures", () => {
       messages: [],
       apiKey: { openAi: "k" },
     });
-    (provider as any).client.responses.stream = () => {
+    (provider as any).client.responses.create = async () => {
       async function* gen(): AsyncGenerator<never> {
         throw new OpenAI.RateLimitError(
           429,
@@ -204,5 +204,134 @@ describe("SmolOpenAiResponses stream failures", () => {
     expect(error).toBeInstanceOf(SmolQuotaError);
     expect(error.status).toBe(429);
     expect(error.code).toBe("insufficient_quota");
+  });
+});
+
+/** Server-sent events, as OpenAI streams a response. `after` runs once they
+ *  are queued, with the request's signal, and may keep the stream open. */
+function sse(
+  events: any[],
+  after?: (controller: ReadableStreamDefaultController, signal?: AbortSignal) => void,
+): typeof fetch {
+  return (async (_url: any, init: any) => {
+    const encoder = new TextEncoder();
+    const body = new ReadableStream({
+      start(controller) {
+        for (const event of events) {
+          controller.enqueue(
+            encoder.encode(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`),
+          );
+        }
+        if (after) {
+          after(controller, init?.signal);
+        } else {
+          controller.close();
+        }
+      },
+    });
+    return new Response(body, {
+      status: 200,
+      headers: { "Content-Type": "text/event-stream" },
+    });
+  }) as typeof fetch;
+}
+
+/** A client whose real SDK talks to `fetch`. */
+function providerWithFetch(fetch: typeof globalThis.fetch): SmolOpenAiResponses {
+  const provider = new SmolOpenAiResponses({
+    model: "gpt-4o",
+    provider: "openai-responses",
+    messages: [],
+    apiKey: { openAi: "k" },
+  });
+  (provider as any).client = new OpenAI({ apiKey: "k", fetch, maxRetries: 0 });
+  return provider;
+}
+
+// These run the real SDK, because the behaviour under test is the SDK's.
+describe("SmolOpenAiResponses raw stream", () => {
+  const created = {
+    type: "response.created",
+    sequence_number: 0,
+    response: { status: "in_progress", output: [] },
+  };
+  const textDelta = {
+    type: "response.output_text.delta",
+    delta: "Hello",
+    sequence_number: 2,
+    item_id: "msg_1",
+    output_index: 0,
+    content_index: 0,
+  };
+  const streamConfig = {
+    model: "gpt-4o",
+    provider: "openai-responses",
+    messages: [userMessage("hi")],
+  } as SmolConfig;
+
+  // The SDK's `responses.stream()` helper threw "Unhandled response stream
+  // event: unknown" on an event like this one, which the ChatGPT plan's
+  // route sends with its moderation results.
+  it("skips an event type it does not know", async () => {
+    const provider = providerWithFetch(
+      sse([
+        created,
+        {
+          type: "response.metadata",
+          sequence_number: 1,
+          response_id: "resp_1",
+          metadata: { openai_chatgpt_moderation_metadata: {} },
+        },
+        textDelta,
+        {
+          type: "response.completed",
+          sequence_number: 3,
+          response: {
+            status: "completed",
+            output: [],
+            usage: { input_tokens: 10, output_tokens: 2, total_tokens: 12 },
+          },
+        },
+      ]),
+    );
+    const chunks = [];
+    for await (const chunk of provider._textStream(streamConfig)) {
+      chunks.push(chunk);
+    }
+
+    expect(chunks.filter((chunk) => chunk.type === "text")).toEqual([
+      { type: "text", text: "Hello" },
+    ]);
+    expect(chunks.at(-1)?.type).toBe("done");
+  });
+
+  // The SDK's raw stream ends quietly on an abort. That must not read as a
+  // dropped connection, which callers retry.
+  it("reports an abort partway through the stream as an abort", async () => {
+    const provider = providerWithFetch(
+      sse([created, textDelta], (controller, signal) => {
+        signal?.addEventListener("abort", () => {
+          controller.error(new DOMException("This operation was aborted", "AbortError"));
+        });
+      }),
+    );
+    const abort = new AbortController();
+    let error: any;
+    try {
+      for await (const chunk of provider._textStream({
+        ...streamConfig,
+        abortSignal: abort.signal,
+      })) {
+        if (chunk.type === "text") {
+          abort.abort();
+        }
+      }
+    } catch (err) {
+      error = err;
+    }
+
+    expect(error).toBeInstanceOf(SmolError);
+    expect(error.message).toBe("Request was aborted.");
+    expect(error.message).not.toMatch(/stream ended/);
   });
 });
