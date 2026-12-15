@@ -1,5 +1,9 @@
 # Changelog
 
+## smoltalk 0.23.1 (2026-12-14)
+
+Read Responses streams as raw events for a chatgpt subscription.
+
 ## smoltalk 0.23.0 (2026-12-14)
 
 Add openai-subscription provider for ChatGPT plan usage
