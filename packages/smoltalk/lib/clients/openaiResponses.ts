@@ -27,6 +27,7 @@ import type {
 } from "openai/resources/responses/responses.js";
 import { Model } from "../model.js";
 import { responsesReasoningEntries, responsesReasoningText } from "../util/reasoning.js";
+import { responsesOutputRecord, searchedTheWeb } from "../util/responsesReplay.js";
 import { isCommentary, responsesText, streamedMessages } from "../util/responsesText.js";
 import {
   SmolContentPolicyError,
@@ -293,21 +294,29 @@ export class SmolOpenAiResponses extends BaseClient implements SmolClient {
   }
 
   /** Put a reply's reasoning items on its result: the summary text for
-   *  logs, and the record that goes back to this model. */
+   *  logs, and the record that goes back to this model. A reply that
+   *  searched the web keeps its whole output in the record. */
   private addReasoning(result: PromptResult, output: any[], config: SmolConfig): void {
     const text = responsesReasoningText(output);
     if (text !== "") {
       result.reasoning = text;
     }
-    // A record names only "message", the one `output` becomes, so it has no
+    const target = this.replayTarget(config);
+    if (target === undefined) {
+      return;
+    }
+    if (searchedTheWeb(output)) {
+      result.reasoningRecord = responsesOutputRecord(output, target);
+      return;
+    }
+    // This record names only "message", the one `output` becomes, so it has no
     // place for the reasoning that led to a note kept apart from the answer.
     const notesLeftOut = result.commentary !== undefined;
     const entries = responsesReasoningEntries(
       output,
       (message) => notesLeftOut && isCommentary(message),
     );
-    const target = this.replayTarget(config);
-    if (entries.length === 0 || target === undefined) {
+    if (entries.length === 0) {
       return;
     }
     result.reasoningRecord = {
@@ -658,10 +667,12 @@ export class SmolOpenAiResponses extends BaseClient implements SmolClient {
     const incompleteReason = finalResponse?.incomplete_details?.reason;
     const rawStopReason = incompleteReason ?? finalResponse?.status ?? undefined;
 
-    // The finished response carries the hosted tool calls (web search), as
-    // the sync path's does.
+    // From the items as they finished. On a ChatGPT plan the finished
+    // response has none. A server that sends no item events has them only
+    // there.
+    const finishedItems = outputItems.length > 0 ? outputItems : finalResponse.output;
     const { results: hostedToolResults, cost: finalCost } = applyHostedToolCost(
-      parseOpenAIResponsesHostedTools(finalResponse, this.hostedToolProvider()),
+      parseOpenAIResponsesHostedTools({ output: finishedItems }, this.hostedToolProvider()),
       cost,
       this.getModel(),
       this.config.modelData,

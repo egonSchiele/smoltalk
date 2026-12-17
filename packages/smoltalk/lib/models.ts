@@ -3446,43 +3446,42 @@ export function getDecisionModelForProvider(
 }
 
 /**
- * API-variant provider names mapped to the catalog family whose entries they
- * share. "openai-responses" is the same vendor with the same pricing and
- * modalities as "openai" — only Responses-exclusive models are cataloged
- * under "openai-responses" itself. Unrelated providers (gateways like
+ * API-variant provider names mapped to the catalog providers whose entries
+ * they share, in the order to look. "openai-responses" is the same vendor
+ * with the same pricing and modalities as "openai" — only Responses-exclusive
+ * models are cataloged under "openai-responses" itself. Unrelated providers (gateways like
  * "openrouter"/"openai-compat", custom registrations) are deliberately NOT
  * aliased: a same-named model under another provider must not lend its
  * pricing or capabilities across providers.
  *
- * "openai-subscription" is the same models on a ChatGPT plan. It shares their
- * capabilities (reasoning, modalities); its client reports no cost, so the
- * family's prices are never used for it.
+ * "openai-subscription" is the same models on a ChatGPT plan, reached through
+ * the Responses API, so it shares the entries of both. It takes their
+ * capabilities (reasoning, modalities); its client reports no cost, so their
+ * prices are never used for it.
  */
-const PROVIDER_FAMILY_ALIAS: Record<string, string> = {
-  "openai-responses": "openai",
-  "openai-subscription": "openai",
+const PROVIDER_FAMILY_ALIAS: Record<string, string[]> = {
+  "openai-responses": ["openai"],
+  "openai-subscription": ["openai-responses", "openai"],
 };
 
 /**
  * Like `getModelForProvider`, but when the exact provider key misses and the
  * provider is a known API variant (e.g. "openai-responses"), retries under
- * its catalog family ("openai"). The exact match always wins so
- * variant-exclusive entries (o3-pro etc.) keep their own data.
+ * the providers it shares entries with ("openai"). The exact match always
+ * wins so variant-exclusive entries (o3-pro etc.) keep their own data.
  */
 export function resolveModelForProvider(
   provider: string,
   modelName: ModelName,
   requestData?: ModelDataBlob,
 ): ModelType | undefined {
-  const exact = getModelForProvider(provider, modelName, requestData);
-  if (exact) {
-    return exact;
+  for (const name of [provider, ...(PROVIDER_FAMILY_ALIAS[provider] ?? [])]) {
+    const entry = getModelForProvider(name, modelName, requestData);
+    if (entry) {
+      return entry;
+    }
   }
-  const family = PROVIDER_FAMILY_ALIAS[provider];
-  if (family === undefined) {
-    return undefined;
-  }
-  return getModelForProvider(family, modelName, requestData);
+  return undefined;
 }
 
 /**

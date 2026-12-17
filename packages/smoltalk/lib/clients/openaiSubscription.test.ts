@@ -250,3 +250,30 @@ describe("SmolOpenAiSubscription", () => {
     expect(error.status).toBe(400);
   });
 });
+
+describe("the model list for openai-subscription", () => {
+  function include(model: string): unknown {
+    const asked = { ...config(), model, apiKey: { openAiSubscription: TOKEN } } as SmolConfig;
+    return (new SmolOpenAiSubscription(asked) as any).buildRequest(asked).include;
+  }
+
+  // gpt-6.2-astra is listed under openai-responses, and gpt-6-sol under
+  // openai. Both are reasoning models, so both ask for their reasoning back.
+  it.each(["gpt-6.2-astra", "gpt-6-sol"])("knows that %s reasons", (model) => {
+    expect(include(model)).toEqual(["reasoning.encrypted_content"]);
+  });
+
+  it("reports no cost for a model listed under openai-responses", async () => {
+    const client = new SmolOpenAiSubscription({
+      model: "gpt-6.2-astra",
+      provider: "openai-subscription",
+      messages: [],
+      apiKey: { openAiSubscription: TOKEN },
+    });
+    fakeStream(client, [textDelta, completed]);
+    const result = await client._textSync(config({ model: "gpt-6.2-astra" }));
+    if (!result.success) throw new Error(result.error);
+    expect(result.value.usage?.outputTokens).toBe(2);
+    expect(result.value.cost).toBeUndefined();
+  });
+});

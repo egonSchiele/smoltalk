@@ -388,8 +388,8 @@ How it differs from `openai-responses`:
   `SmolQuotaError`. Other errors keep OpenAI's `code` and `param` on the
   `SmolError`.
 
-The model's capabilities (reasoning, input types) come from the `openai`
-entries in the registry. The models a user may use come from their account:
+The model's capabilities (reasoning, input types) come from the
+`openai-responses` and `openai` entries in the registry. The models a user may use come from their account:
 `GET /v1/models` with the token, which your app reads.
 
 ## Refreshing model data

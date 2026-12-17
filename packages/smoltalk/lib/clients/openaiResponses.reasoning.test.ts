@@ -190,7 +190,6 @@ describe("SmolOpenAiResponses reasoning before a progress note", () => {
     phase,
     content: [{ type: "output_text", text }],
   });
-  const search = { type: "web_search_call", action: { type: "search", query: "node" } };
   const note = message("Looking it up.", "commentary");
   const answer = message("It is 26.", "final_answer");
 
@@ -236,8 +235,10 @@ describe("SmolOpenAiResponses reasoning before a progress note", () => {
     { path: "stream", read: streamed },
   ];
 
+  // A reply with a web search between the two goes back whole instead. See
+  // openaiResponses.search.test.ts.
   it.each(paths)("goes back only with the answer it led to ($path)", async ({ read }) => {
-    const result = await read([reasoning("rs_note"), note, search, reasoning("rs_answer"), answer]);
+    const result = await read([reasoning("rs_note"), note, reasoning("rs_answer"), answer]);
     expect(sentBack(result)).toEqual(["Looking it up.", "rs_answer", "It is 26."]);
   });
 
