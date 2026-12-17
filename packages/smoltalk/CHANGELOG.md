@@ -1,5 +1,24 @@
 # Changelog
 
+## smoltalk 0.23.2 (2026-12-17)
+
+### Added
+
+- `PromptResult.commentary` holds the progress notes an OpenAI model writes before its answer, and `phase` holds OpenAI's label for the message in `output`. `openai-responses` and `openai-subscription` only.
+- Pass `commentary` and `phase` to `assistantMessage()` to send the notes back to the model, labeled, so it doesn't take them for finished answers.
+- `priceChange` now works for decision and text-to-speech models too, so scheduled price changes are applied on the right date.
+- New models: `gpt-6.3-astra`, `jev-1.16` (under `typesafe` and `openrouter`), `jev-preview`, and ten more OpenRouter decision models.
+
+### Changed
+
+- With the Responses API, `output` no longer includes progress notes when the reply also has an answer. They stream as `commentary` chunks instead of `text`.
+- A Responses reply that searched the web now goes back to the model whole, so it knows it already searched. Older versions of smoltalk can't load a message saved with the new `responsesOutput` reasoning record.
+- Disabled the three Gemini text-to-speech previews that shut down on December 18 (use `gemini-3.8-flash-tts` or `gemini-3.8-flash-lite-tts`), and removed `liquid/d1.2-ultra`, `nace-ai/drex-v2.0`, and `nace-ai/drex-v1.5`, which OpenRouter no longer serves.
+
+### Fixed
+
+- `openai-subscription` now finds models listed under `openai-responses`, such as `gpt-6.2-astra`, and its replies include `hostedToolResults` for web searches.
+
 ## smoltalk 0.23.1 (2026-12-14)
 
 Read Responses streams as raw events for a chatgpt subscription.
