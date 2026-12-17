@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { z } from "zod";
 import { assistantMessage, messageFromJSON, userMessage } from "../classes/message/index.js";
 import type { PromptResult, SmolConfig, StreamChunk } from "../types.js";
 import type { ResponsesText } from "../util/responsesText.js";
@@ -301,6 +302,31 @@ describe("a reply with notes, sent back on the next request", () => {
 
   it("sends no label when the model gave none", async () => {
     expect(await sentBack([messageItem("It is 26.")])).toEqual([sent("It is 26.")]);
+  });
+
+  it("keeps the notes and labels when smoltalk asks for a reply again", async () => {
+    const replies = ['{"n":"bad"}', '{"n":26}'].map((text) => [
+      note,
+      messageItem(text, { phase: "final_answer" }),
+    ]);
+    const client = new SmolOpenAiResponses(CONFIG);
+    const requests: any[] = [];
+    (client as any).client.responses.create = async (request: any) => {
+      requests.push(request);
+      return { status: "completed", output: replies[requests.length - 1], usage };
+    };
+    const result = await client.textSync({
+      ...CONFIG,
+      responseFormat: z.object({ n: z.number() }),
+      responseFormatOptions: { strict: true, numRetries: 2 },
+    });
+
+    expect(result.success && result.value.output).toEqual({ n: 26 });
+    expect(requests).toHaveLength(2);
+    expect(requests[1].input.slice(1, 3)).toEqual([
+      sent("I'm looking it up.", "commentary"),
+      sent('{"n":"bad"}', "final_answer"),
+    ]);
   });
 
   it("sends other providers the answer alone", () => {

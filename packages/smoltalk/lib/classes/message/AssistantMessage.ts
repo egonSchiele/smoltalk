@@ -261,6 +261,12 @@ export class AssistantMessage extends BaseMessage implements MessageClass {
   }
 
   toOpenAIResponseInputItem(target?: ReplayTarget): ResponseInputItem | ResponseInputItem[] {
+    const notes = (this._commentary ?? []).map((note) => outputMessage(note, "commentary"));
+    return [...notes, ...this.answerAndCallItems(target)];
+  }
+
+  /** The answer and the tool calls, each after the reasoning that led to it. */
+  private answerAndCallItems(target?: ReplayTarget): ResponseInputItem[] {
     const items = this.responseInputItemsWithoutReasoning();
     const reasoning = this.replayableReasoning(target);
     if (reasoning?.format !== "responsesItems" || reasoning.responsesItems === undefined) {
@@ -271,10 +277,7 @@ export class AssistantMessage extends BaseMessage implements MessageClass {
     // dropped: the API refuses a reasoning item with nothing after it.
     const entries = reasoning.responsesItems;
     const placed: ResponseInputItem[] = [];
-    // The notes go first. "message" in an entry is the one after them.
-    const notes = this._commentary?.length ?? 0;
-    placed.push(...items.slice(0, notes));
-    for (const item of items.slice(notes)) {
+    for (const item of items) {
       const follows = item.type === "function_call" ? item.call_id : "message";
       for (const entry of entries) {
         if (entry.followedBy === follows) placed.push(entry.item as ResponseInputItem);
@@ -285,7 +288,7 @@ export class AssistantMessage extends BaseMessage implements MessageClass {
   }
 
   private responseInputItemsWithoutReasoning(): ResponseInputItem[] {
-    const items = (this._commentary ?? []).map((note) => outputMessage(note, "commentary"));
+    const items: ResponseInputItem[] = [];
 
     // If there's text content, add it as a message
     if (this.content) {
