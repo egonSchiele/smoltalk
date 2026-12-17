@@ -259,6 +259,10 @@ export type HostedToolResult = {
 
 export type PromptResult = {
   output: string | null;
+  /** Progress notes the model wrote before its answer, in order, as it
+   *  wrote them: with a `responseFormat` each may be JSON too. Set only when
+   *  `output` leaves them out. OpenAI's Responses API only. */
+  commentary?: string[];
   toolCalls: ToolCall[];
   thinkingBlocks?: ThinkingBlock[];
   /** Per-token log probabilities, when the call asked for them and the
@@ -289,6 +293,7 @@ export type PromptResult = {
 
 export function promptResult({
   output,
+  commentary,
   toolCalls,
   thinkingBlocks,
   logprobs,
@@ -305,6 +310,7 @@ export function promptResult({
 }: Partial<PromptResult>): PromptResult {
   return {
     output: output || null,
+    commentary,
     toolCalls: toolCalls || [],
     thinkingBlocks: thinkingBlocks,
     logprobs,
@@ -323,6 +329,11 @@ export function promptResult({
 
 export type StreamChunk =
   | { type: "text"; text: string }
+  /** Text of a progress note, as it is written. Sent when the provider has
+   *  labeled the message by then; text it labels later comes as `text`. The
+   *  `done` result is right either way. A reply of only notes has them in
+   *  that result's `output`. */
+  | { type: "commentary"; text: string }
   | { type: "thinking"; text: string; signature?: string }
   | { type: "tool_call"; toolCall: ToolCall }
   /** A provider-run web search (server-side tool). Emitted the moment a

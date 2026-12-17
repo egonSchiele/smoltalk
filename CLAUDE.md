@@ -70,7 +70,7 @@ lib/
 ## Key Patterns
 
 - **Result type**: Operations return `Result<T>` (success/failure union) instead of throwing
-- **Streaming**: All providers yield `AsyncGenerator<StreamChunk>` with chunk types: `text`, `thinking`, `tool_call`, `done`, `error`
+- **Streaming**: All providers yield `AsyncGenerator<StreamChunk>` with chunk types: `text`, `commentary` (progress notes, OpenAI Responses only), `thinking`, `tool_call`, `done`, `error`
 - **Cost tracking**: Every response includes token usage and cost estimates from `models.ts` pricing data
 - **ES Modules**: Package uses `"type": "module"` — all internal imports use `.js` extensions
 - **Strict TypeScript**: `strict: true`, target ESNext, module nodenext

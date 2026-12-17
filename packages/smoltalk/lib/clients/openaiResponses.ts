@@ -16,12 +16,7 @@ import { BaseClient } from "./baseClient.js";
 import { zodToOpenAIResponsesTool } from "../util/tool.js";
 import { responseFormatToJsonSchema } from "../util/jsonSchema.js";
 import { normalizeOpenAIResponsesStopReason } from "../util/stopReason.js";
-import {
-  fromOpenAILogprobs,
-  responsesOutputLogprobs,
-  topAlternatives,
-  type OpenAILogprob,
-} from "./logprobs.js";
+import { topAlternatives, type ResponsesOutputItem } from "./logprobs.js";
 import { sanitizeAttributes } from "../util/util.js";
 import { ModelName } from "../models.js";
 import { CostEstimate, TokenUsage, HostedToolResult, WebSearchSource, WebSearchCitation } from "../types.js";
@@ -32,6 +27,13 @@ import type {
 } from "openai/resources/responses/responses.js";
 import { Model } from "../model.js";
 import { responsesReasoningEntries, responsesReasoningText } from "../util/reasoning.js";
+import {
+  emptyMessage,
+  isCommentary,
+  partAt,
+  responsesText,
+  withStreamedScores,
+} from "../util/responsesText.js";
 import {
   SmolContentPolicyError,
   SmolContextWindowExceededError,
@@ -434,7 +436,7 @@ export class SmolOpenAiResponses extends BaseClient implements SmolClient {
     );
     this.statelogClient?.promptResponse(response as any);
 
-    const output = response.output_text || null;
+    const reply = responsesText(response.output);
 
     const toolCalls: ToolCall[] = [];
     for (const item of response.output) {
@@ -455,10 +457,8 @@ export class SmolOpenAiResponses extends BaseClient implements SmolClient {
     const incompleteReason = (response as any).incomplete_details?.reason;
     const rawStopReason = incompleteReason ?? response.status ?? undefined;
 
-    const logprobs = responsesOutputLogprobs(response.output);
-
     const result: PromptResult = {
-      output,
+      output: reply.output,
       toolCalls,
       usage,
       cost: finalCost,
@@ -475,8 +475,11 @@ export class SmolOpenAiResponses extends BaseClient implements SmolClient {
     if (hostedToolResults.length > 0) {
       result.hostedToolResults = hostedToolResults;
     }
-    if (logprobs !== undefined) {
-      result.logprobs = logprobs;
+    if (reply.commentary !== undefined) {
+      result.commentary = reply.commentary;
+    }
+    if (reply.logprobs !== undefined) {
+      result.logprobs = reply.logprobs;
     }
     this.addReasoning(result, response.output, config);
     return success(result);
@@ -507,7 +510,9 @@ export class SmolOpenAiResponses extends BaseClient implements SmolClient {
       this.rethrowAsSmolError(error);
     }
 
-    let content = "";
+    // The message being written. Once finished it is in `outputItems`; what
+    // a cut-off reply leaves here is the part that came.
+    let openMessage = emptyMessage();
     const functionCalls = new Map<
       string,
       { name: string; arguments: string; call_id: string }
@@ -515,7 +520,6 @@ export class SmolOpenAiResponses extends BaseClient implements SmolClient {
     let usage: TokenUsage | undefined;
     let cost: CostEstimate | undefined;
     let finalResponse: any;
-    const logprobEntries: OpenAILogprob[] = [];
     // Every finished output item, in order, so a reasoning item can be
     // matched to the item that followed it.
     const outputItems: any[] = [];
@@ -535,19 +539,24 @@ export class SmolOpenAiResponses extends BaseClient implements SmolClient {
         }
 
         case "response.output_text.delta": {
-          content += event.delta;
-          yield { type: "text", text: event.delta };
+          const part = partAt(openMessage, event.content_index);
+          part.text = (part.text ?? "") + event.delta;
+          yield { type: isCommentary(openMessage) ? "commentary" : "text", text: event.delta };
           break;
         }
 
         case "response.output_text.done": {
-          logprobEntries.push(...((event as any).logprobs ?? []));
+          // The SDK types a score's token as optional; the API always sends it.
+          partAt(openMessage, event.content_index).logprobs = (event as any).logprobs;
           break;
         }
 
         // The name and call_id come on the item, here and again on
         // response.output_item.done. The argument events carry neither.
         case "response.output_item.added": {
+          if (event.item.type === "message") {
+            openMessage = emptyMessage(event.item.phase);
+          }
           if (event.item.type === "function_call") {
             functionCalls.set(event.item.id!, {
               name: event.item.name,
@@ -587,7 +596,12 @@ export class SmolOpenAiResponses extends BaseClient implements SmolClient {
         }
 
         case "response.output_item.done": {
-          outputItems.push(event.item);
+          if (event.item.type === "message") {
+            outputItems.push(withStreamedScores(event.item as ResponsesOutputItem, openMessage));
+            openMessage = emptyMessage();
+          } else {
+            outputItems.push(event.item);
+          }
           if (event.item.type === "function_call") {
             const entry = functionCalls.get(event.item.id!);
             if (entry) {
@@ -628,7 +642,8 @@ export class SmolOpenAiResponses extends BaseClient implements SmolClient {
     }
 
     this.logger.debug("Streaming response completed from OpenAI Responses API");
-    this.statelogClient?.promptResponse({ content, usage, cost });
+    const reply = responsesText([...outputItems, openMessage]);
+    this.statelogClient?.promptResponse({ content: reply.output, usage, cost });
 
     const toolCalls: ToolCall[] = [];
     for (const fc of functionCalls.values()) {
@@ -640,8 +655,6 @@ export class SmolOpenAiResponses extends BaseClient implements SmolClient {
     const incompleteReason = finalResponse?.incomplete_details?.reason;
     const rawStopReason = incompleteReason ?? finalResponse?.status ?? undefined;
 
-    const logprobs = fromOpenAILogprobs(logprobEntries);
-
     // The finished response carries the hosted tool calls (web search), as
     // the sync path's does.
     const { results: hostedToolResults, cost: finalCost } = applyHostedToolCost(
@@ -652,7 +665,7 @@ export class SmolOpenAiResponses extends BaseClient implements SmolClient {
     );
 
     const result: PromptResult = {
-      output: content || null,
+      output: reply.output,
       toolCalls,
       usage,
       cost: finalCost,
@@ -669,8 +682,11 @@ export class SmolOpenAiResponses extends BaseClient implements SmolClient {
     if (hostedToolResults.length > 0) {
       result.hostedToolResults = hostedToolResults;
     }
-    if (logprobs !== undefined) {
-      result.logprobs = logprobs;
+    if (reply.commentary !== undefined) {
+      result.commentary = reply.commentary;
+    }
+    if (reply.logprobs !== undefined) {
+      result.logprobs = reply.logprobs;
     }
     this.addReasoning(result, outputItems, config);
 

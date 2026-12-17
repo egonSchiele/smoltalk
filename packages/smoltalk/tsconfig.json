@@ -114,6 +114,7 @@
     "dist",
     "lib/**/*.test.ts",
     "lib/clients/liveTestHelpers.ts",
-    "lib/util/anthropicReplayFixtures.ts"
+    "lib/util/anthropicReplayFixtures.ts",
+    "lib/util/responsesTextFixtures.ts"
   ] /* Specify an array of glob patterns to exclude files and directories from the project. */
 }

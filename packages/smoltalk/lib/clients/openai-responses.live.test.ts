@@ -5,8 +5,9 @@
 import { env } from "#platform";
 import { describe, it, expect } from "vitest";
 import { z } from "zod";
-import { text } from "../functions.js";
+import { text, textStream } from "../functions.js";
 import { assistantMessage, toolMessage, userMessage } from "../classes/message/index.js";
+import type { PromptResult } from "../types.js";
 import { liveProviderSuite } from "./liveTestHelpers.js";
 
 liveProviderSuite({
@@ -103,5 +104,39 @@ describe.runIf(haveKey)("OpenAI Responses - reasoning summary", () => {
       reasoning = result.value.reasoning ?? "";
     }
     expect(reasoning).not.toBe("");
+  });
+});
+
+// A model can write a note before each hosted web search, in the same reply
+// as its answer. This one fails if the model wrote no note: a reply without
+// one shows nothing.
+describe.runIf(haveKey)("OpenAI Responses - progress notes", () => {
+  it("keeps notes between web searches out of a JSON answer", { timeout: 120_000 }, async () => {
+    let streamedNotes = "";
+    let result: PromptResult | undefined;
+    for await (const chunk of textStream({
+      model: "gpt-5.4-mini",
+      provider: "openai-responses",
+      maxTokens: 4000,
+      reasoningEffort: "low",
+      hostedTools: ["web_search"],
+      responseFormat: z.object({ response: z.string() }),
+      messages: [
+        userMessage(
+          "Before every web search, first write one short sentence to the user saying what you are about to look up. Then search. Do at least two separate searches. Question: what is the latest Node.js LTS version, and separately, what is the latest Python version?",
+        ),
+      ],
+    })) {
+      if (chunk.type === "commentary") {
+        streamedNotes += chunk.text;
+      }
+      if (chunk.type === "done") {
+        result = chunk.result;
+      }
+    }
+    const notes = result?.commentary ?? [];
+    expect(notes.length, "the model wrote no note, so this run shows nothing").toBeGreaterThan(0);
+    expect(streamedNotes).toBe(notes.join(""));
+    expect(typeof JSON.parse(result?.output ?? "").response).toBe("string");
   });
 });
