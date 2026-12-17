@@ -223,6 +223,8 @@ describe("SmolOpenAiResponses reasoning before a progress note", () => {
   function sentBack(result: PromptResult): string[] {
     const reply = assistantMessage(result.output, {
       reasoning: result.reasoningRecord,
+      commentary: result.commentary,
+      phase: result.phase,
       toolCalls: result.toolCalls,
     });
     const { input } = build(REASONING_MODEL, { messages: [reply] });
@@ -236,12 +238,12 @@ describe("SmolOpenAiResponses reasoning before a progress note", () => {
 
   it.each(paths)("goes back only with the answer it led to ($path)", async ({ read }) => {
     const result = await read([reasoning("rs_note"), note, search, reasoning("rs_answer"), answer]);
-    expect(sentBack(result)).toEqual(["rs_answer", "It is 26."]);
+    expect(sentBack(result)).toEqual(["Looking it up.", "rs_answer", "It is 26."]);
   });
 
   it.each(paths)("is not moved to an answer right after the note ($path)", async ({ read }) => {
     const result = await read([reasoning("rs_note"), note, answer]);
-    expect(sentBack(result)).toEqual(["It is 26."]);
+    expect(sentBack(result)).toEqual(["Looking it up.", "It is 26."]);
   });
 
   it.each(paths)("goes back with a note that is the output ($path)", async ({ read }) => {
@@ -266,7 +268,7 @@ describe("SmolOpenAiResponses reasoning before a progress note", () => {
     for await (const chunk of client._textStream(config(REASONING_MODEL))) {
       if (chunk.type === "done") result = chunk.result;
     }
-    expect(sentBack(result!)).toEqual(["It is 26."]);
+    expect(sentBack(result!)).toEqual(["Looking it up.", "It is 26."]);
   });
 
   it.each(paths)("keeps all the reasoning text for logs ($path)", async ({ read }) => {

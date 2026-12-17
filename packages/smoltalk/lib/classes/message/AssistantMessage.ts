@@ -14,6 +14,8 @@ import {
   TextPartSchema,
   ThinkingBlock,
   ThinkingBlockSchema,
+  MessagePhase,
+  MessagePhaseSchema,
   TokenLogprob,
   TokenLogprobSchema,
   TokenUsage,
@@ -46,6 +48,8 @@ export const AssistantMessageJSONSchema = z.object({
   toolCalls: z.array(ToolCallJSONSchema).optional(),
   thinkingBlocks: z.array(ThinkingBlockSchema).optional(),
   reasoning: ReasoningRecordSchema.optional(),
+  commentary: z.array(z.string()).optional(),
+  phase: MessagePhaseSchema.optional(),
   logprobs: z.array(TokenLogprobSchema).optional(),
   rawData: z.any().optional(),
   metadata: MessageMetadataSchema.optional(),
@@ -54,6 +58,14 @@ export const AssistantMessageJSONSchema = z.object({
 });
 
 export type AssistantMessageJSON = z.infer<typeof AssistantMessageJSONSchema>;
+
+/** An assistant message for the Responses API, with the label it came with.
+ *  OpenAI asks for labels back: without them a model can take its own notes
+ *  for finished answers. */
+function outputMessage(content: string, phase: MessagePhase | undefined): ResponseInputItem {
+  const message = { type: "message", role: "assistant", content };
+  return (phase === undefined ? message : { ...message, phase }) as ResponseInputItem;
+}
 
 export class AssistantMessage extends BaseMessage implements MessageClass {
   public _role = "assistant" as const;
@@ -64,6 +76,8 @@ export class AssistantMessage extends BaseMessage implements MessageClass {
   public _toolCalls?: ToolCall[];
   public _thinkingBlocks?: ThinkingBlock[];
   public _reasoning?: ReasoningRecord;
+  public _commentary?: string[];
+  public _phase?: MessagePhase;
   public _logprobs?: TokenLogprob[];
   public _rawData?: any;
   public _metadata?: MessageMetadata;
@@ -81,6 +95,11 @@ export class AssistantMessage extends BaseMessage implements MessageClass {
       /** The reasoning this reply carried, sent back only to the model
        *  that produced it. */
       reasoning?: ReasoningRecord;
+      /** The progress notes the model wrote before `content`. Sent back by
+       *  the Responses API only, each as a message of its own. */
+      commentary?: string[];
+      /** OpenAI's label for `content`, sent back with it. */
+      phase?: MessagePhase;
       logprobs?: TokenLogprob[];
       rawData?: any;
       metadata?: MessageMetadata;
@@ -96,6 +115,8 @@ export class AssistantMessage extends BaseMessage implements MessageClass {
     this._toolCalls = options.toolCalls;
     this._thinkingBlocks = options.thinkingBlocks;
     this._reasoning = options.reasoning;
+    this._commentary = options.commentary;
+    this._phase = options.phase;
     this._logprobs = options.logprobs;
     this._rawData = options.rawData;
     this._metadata = options.metadata;
@@ -153,6 +174,14 @@ export class AssistantMessage extends BaseMessage implements MessageClass {
     return this._reasoning;
   }
 
+  get commentary(): string[] | undefined {
+    return this._commentary;
+  }
+
+  get phase(): MessagePhase | undefined {
+    return this._phase;
+  }
+
   get logprobs(): TokenLogprob[] | undefined {
     return this._logprobs;
   }
@@ -175,6 +204,8 @@ export class AssistantMessage extends BaseMessage implements MessageClass {
       toolCalls: this.toolCalls?.map((tc) => tc.toJSON()),
       thinkingBlocks: this._thinkingBlocks,
       reasoning: this._reasoning,
+      commentary: this._commentary,
+      phase: this._phase,
       logprobs: this._logprobs,
       usage: this._usage,
       cost: this._cost,
@@ -199,6 +230,8 @@ export class AssistantMessage extends BaseMessage implements MessageClass {
       toolCalls: result.data.toolCalls?.map((tc) => ToolCall.fromJSON(tc)),
       thinkingBlocks: result.data.thinkingBlocks,
       reasoning: result.data.reasoning,
+      commentary: result.data.commentary,
+      phase: result.data.phase,
       logprobs: result.data.logprobs,
       rawData: result.data.rawData,
       metadata: result.data.metadata,
@@ -238,7 +271,10 @@ export class AssistantMessage extends BaseMessage implements MessageClass {
     // dropped: the API refuses a reasoning item with nothing after it.
     const entries = reasoning.responsesItems;
     const placed: ResponseInputItem[] = [];
-    for (const item of items) {
+    // The notes go first. "message" in an entry is the one after them.
+    const notes = this._commentary?.length ?? 0;
+    placed.push(...items.slice(0, notes));
+    for (const item of items.slice(notes)) {
       const follows = item.type === "function_call" ? item.call_id : "message";
       for (const entry of entries) {
         if (entry.followedBy === follows) placed.push(entry.item as ResponseInputItem);
@@ -249,15 +285,11 @@ export class AssistantMessage extends BaseMessage implements MessageClass {
   }
 
   private responseInputItemsWithoutReasoning(): ResponseInputItem[] {
-    const items: ResponseInputItem[] = [];
+    const items = (this._commentary ?? []).map((note) => outputMessage(note, "commentary"));
 
     // If there's text content, add it as a message
     if (this.content) {
-      items.push({
-        type: "message",
-        role: "assistant",
-        content: this.content,
-      } as ResponseInputItem);
+      items.push(outputMessage(this.content, this._phase));
     }
 
     if (this.toolCalls) {

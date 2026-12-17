@@ -140,3 +140,26 @@ describe.runIf(haveKey)("OpenAI Responses - progress notes", () => {
     expect(typeof JSON.parse(result?.output ?? "").response).toBe("string");
   });
 });
+
+// Labels go back on every assistant message that came with one, also after
+// the chat moves to a model that gives none. Both must accept them.
+describe.runIf(haveKey)("OpenAI Responses - notes sent back", () => {
+  it.each(["gpt-5.4-mini", "gpt-4.1-mini"])("%s accepts labeled messages", { timeout: 60_000 }, async (model) => {
+    const result = await text({
+      model,
+      provider: "openai-responses",
+      maxTokens: 200,
+      messages: [
+        userMessage("What is the Node.js LTS version?"),
+        assistantMessage("It is 26.", {
+          commentary: ["I'm checking the release page."],
+          phase: "final_answer",
+        }),
+        userMessage("Say only the number again."),
+      ],
+    });
+    expect(result.success).toBe(true);
+    if (!result.success) return;
+    expect(result.value.output).toContain("26");
+  });
+});

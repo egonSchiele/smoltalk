@@ -8,19 +8,26 @@ import {
   type ResponsesOutputItem,
   type ResponsesOutputPart,
 } from "../clients/logprobs.js";
-import type { StreamChunk, TokenLogprob } from "../types.js";
+import { MessagePhaseSchema, type MessagePhase, type StreamChunk, type TokenLogprob } from "../types.js";
 
 /** The text fields of a `PromptResult`. */
 export type ResponsesText = {
   output: string | null;
   commentary?: string[];
+  phase?: MessagePhase;
   logprobs?: TokenLogprob[];
 };
 
-/** Whether a message is a progress note. The only code that reads `phase`.
- *  A message with no phase is part of the answer. */
+/** OpenAI's label on a message. The only code that reads `phase`. Undefined
+ *  with no label, and with one smoltalk does not know. */
+function phaseOf(item: ResponsesOutputItem): MessagePhase | undefined {
+  return MessagePhaseSchema.safeParse(item.phase).data;
+}
+
+/** Whether a message is a progress note. One with no label is part of the
+ *  answer. */
 export function isCommentary(item: ResponsesOutputItem): boolean {
-  return item.phase === "commentary";
+  return phaseOf(item) === "commentary";
 }
 
 function textOf(item: ResponsesOutputItem): string {
@@ -38,12 +45,14 @@ export function responsesText(output: ResponsesOutputItem[]): ResponsesText {
   if (answer.length === 0) {
     return {
       output: notes.map(textOf).join("\n\n") || null,
+      phase: notes.length > 0 ? "commentary" : undefined,
       logprobs: responsesOutputLogprobs(notes),
     };
   }
   return {
     output: answer.map(textOf).join(""),
     commentary: notes.length > 0 ? notes.map(textOf) : undefined,
+    phase: phaseOf(answer[answer.length - 1]),
     logprobs: responsesOutputLogprobs(answer),
   };
 }

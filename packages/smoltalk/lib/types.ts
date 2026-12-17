@@ -257,14 +257,23 @@ export type HostedToolResult = {
   raw?: unknown; // provider payload, unnormalized (escape hatch)
 };
 
+export const MessagePhaseSchema = z.enum(["commentary", "final_answer"]);
+
+/** OpenAI's label for an assistant message: a progress note, or the answer. */
+export type MessagePhase = z.infer<typeof MessagePhaseSchema>;
+
 export type PromptResult = {
   output: string | null;
   /** Progress notes the model wrote before its answer, in order, as it
    *  wrote them: with a `responseFormat` each may be JSON too. Set only when
-   *  `output` leaves them out. An assistant message has no field for them,
-   *  so a message made from `output` does not send them back to the model.
-   *  OpenAI's Responses API only. */
+   *  `output` leaves them out. To send them back to the model, give them and
+   *  `phase` to the assistant message made from `output`. OpenAI's Responses
+   *  API only. */
   commentary?: string[];
+  /** What OpenAI labeled the message in `output`: `commentary` when the reply
+   *  was only notes, such as one beside a tool call. Absent when the provider
+   *  sent no label. */
+  phase?: MessagePhase;
   toolCalls: ToolCall[];
   thinkingBlocks?: ThinkingBlock[];
   /** Per-token log probabilities, when the call asked for them and the
@@ -296,6 +305,7 @@ export type PromptResult = {
 export function promptResult({
   output,
   commentary,
+  phase,
   toolCalls,
   thinkingBlocks,
   logprobs,
@@ -313,6 +323,7 @@ export function promptResult({
   return {
     output: output || null,
     commentary,
+    phase,
     toolCalls: toolCalls || [],
     thinkingBlocks: thinkingBlocks,
     logprobs,

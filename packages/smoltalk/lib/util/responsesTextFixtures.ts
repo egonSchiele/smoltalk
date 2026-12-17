@@ -33,12 +33,16 @@ export const RESPONSES_TEXT_CASES: ResponsesTextCase[] = [
   {
     name: "keeps two notes out of a JSON answer",
     messages: [note("One."), note("Two."), answer('{"response":"a\\n\\nb"}')],
-    expected: { output: '{"response":"a\\n\\nb"}', commentary: ["One.", "Two."] },
+    expected: {
+      output: '{"response":"a\\n\\nb"}',
+      commentary: ["One.", "Two."],
+      phase: "final_answer",
+    },
   },
   {
     name: "gives the notes as the output when there is no answer",
     messages: [note("One."), note("Two.")],
-    expected: { output: "One.\n\nTwo." },
+    expected: { output: "One.\n\nTwo.", phase: "commentary" },
   },
   {
     name: "joins messages with no phase with nothing between",
@@ -48,17 +52,22 @@ export const RESPONSES_TEXT_CASES: ResponsesTextCase[] = [
   {
     name: "gives the note when the answer is empty",
     messages: [note("One."), answer("")],
-    expected: { output: "One." },
+    expected: { output: "One.", phase: "commentary" },
   },
   { name: "has no output when there are no messages", messages: [], expected: { output: null } },
   {
     name: "gives the answer's scores only",
     messages: [note("One.", true), answer("Two.", true)],
-    expected: { output: "Two.", commentary: ["One."], logprobs: [score("Two.")] },
+    expected: {
+      output: "Two.",
+      commentary: ["One."],
+      phase: "final_answer",
+      logprobs: [score("Two.")],
+    },
   },
   {
     name: "gives both notes' scores, and none for the blank line between them",
     messages: [note("One.", true), note("Two.", true)],
-    expected: { output: "One.\n\nTwo.", logprobs: [score("One."), score("Two.")] },
+    expected: { output: "One.\n\nTwo.", phase: "commentary", logprobs: [score("One."), score("Two.")] },
   },
 ];
