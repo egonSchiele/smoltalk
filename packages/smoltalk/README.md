@@ -919,7 +919,7 @@ await speak("Hello", { model: "canopylabs/orpheus-v1-english", voice: "troy" });
 // Gemini TTS → raw PCM by default; format: "wav" wraps it in a WAV header.
 // Gemini has no numeric `speed` (rejected) and produces PCM/WAV only.
 await speak("Hello", {
-  model: "gemini-2.5-flash-preview-tts", voice: "Kore",
+  model: "gemini-3.8-flash-tts", voice: "Kore",
   provider: "google", format: "wav",
 });
 

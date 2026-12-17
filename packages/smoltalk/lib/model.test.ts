@@ -251,6 +251,22 @@ describe("Model", () => {
         expect(cost!.outputCost).toBeCloseTo(7.5, 6);
         expect(cost!.cachedInputCost).toBeCloseTo(0.15, 6);
       });
+
+      // gemini-3.8-flash-tts: $0.50 input / $9 audio output until 2027-01-01, then $1 / $18.
+      it.each([
+        { now: "2026-12-31T23:59:59Z", inputCost: 0.5, outputCost: 9 },
+        { now: "2027-01-01T00:00:00Z", inputCost: 1, outputCost: 18 },
+      ])("prices a text-to-speech model at $now", ({ now, inputCost, outputCost }) => {
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date(now));
+        const cost = new Model("gemini-3.8-flash-tts").calculateCost({
+          inputTokens: 1_000_000,
+          outputTokens: 0,
+          outputAudioTokens: 1_000_000,
+        });
+        expect(cost!.inputCost).toBeCloseTo(inputCost, 6);
+        expect(cost!.outputCost).toBeCloseTo(outputCost, 6);
+      });
     });
   });
 
