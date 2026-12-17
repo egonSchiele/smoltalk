@@ -68,7 +68,7 @@ Groq entries are speech-to-text and text-to-speech models (`perMinuteCost` / `pe
 
 ### 6. Fetch Latest Decision Model Information (TypeSafe, OpenRouter)
 
-The `decisionModels` array holds TypeSafe's Jev models, cataloged once per route: `provider: "typesafe"` (direct, including the `jev-latest` alias) and `provider: "openrouter"`. They are not text models — the only fields are `inputTokenCost` (output is free) and `maxQuestions` per request. Check TypeSafe's own docs for the current Jev version, what `jev-latest` points to, the per-1M-input price, and the question limit; check the model's openrouter.ai page for the OpenRouter rate. A new Jev version usually needs an entry under both providers.
+The `decisionModels` array holds TypeSafe's Jev models, cataloged once per route: `provider: "typesafe"` (direct, including the `jev-latest` alias) and `provider: "openrouter"`. They are not text models — the only fields are `inputTokenCost` (output is free), `maxQuestions` per request, and `priceChange` for an announced price change. Check TypeSafe's own docs for the current Jev version, what `jev-latest` points to, the per-1M-input price, and the question limit; check the model's openrouter.ai page for the OpenRouter rate. A new Jev version usually needs an entry under both providers.
 
 ### 7. Update the Models File
 

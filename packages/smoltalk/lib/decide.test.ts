@@ -123,6 +123,24 @@ describe("decide", () => {
     });
   });
 
+  // jev-1.16: $0.021 per million until 2027-01-01, then $0.042.
+  it.each([
+    { now: "2026-12-31T23:59:59Z", inputCost: 0.021 },
+    { now: "2027-01-01T00:00:00Z", inputCost: 0.042 },
+  ])("uses the price that applies at $now", async ({ now, inputCost }) => {
+    vi.useFakeTimers({ now: new Date(now), toFake: ["Date"] });
+    try {
+      fetchMock.mockResolvedValueOnce(
+        jsonResponse({ answers, usage: { input_tokens: 1_000_000, output_tokens: 0 } }),
+      );
+      const r = await decide("hello", questions, { ...config, model: "jev-1.16" });
+      if (!r.success) throw new Error(r.error);
+      expect(r.value.cost?.totalCost).toBe(inputCost);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("has no cost for a model the registry does not know", async () => {
     const r = await decide("hello", questions, {
       model: "laya-en",

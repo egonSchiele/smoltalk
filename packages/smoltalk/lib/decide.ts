@@ -24,6 +24,7 @@ import { TokenUsage } from "./types/tokenUsage.js";
 import { CostEstimate } from "./types/costEstimate.js";
 import { resolveProvider } from "./util/provider.js";
 import { getDecisionModelForProvider, type DecisionModel } from "./models.js";
+import { currentRates } from "./util/priceChange.js";
 import { round } from "./util/util.js";
 import { errorMessage } from "./util/errorMessage.js";
 import { SYSTEMONE_SERVERS, systemoneDecide } from "./decide/systemone.js";
@@ -318,10 +319,14 @@ function calculateDecisionCost(
   model: DecisionModel | undefined,
   inputTokens: number,
 ): CostEstimate | undefined {
-  if (model === undefined || model.inputTokenCost === undefined) {
+  if (model === undefined) {
     return undefined;
   }
-  const inputCost = round((inputTokens * model.inputTokenCost) / 1_000_000, 6);
+  const { inputTokenCost } = currentRates(model);
+  if (inputTokenCost === undefined) {
+    return undefined;
+  }
+  const inputCost = round((inputTokens * inputTokenCost) / 1_000_000, 6);
   return { inputCost, outputCost: 0, totalCost: inputCost, currency: "USD" };
 }
 

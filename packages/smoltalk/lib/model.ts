@@ -11,6 +11,7 @@ import { SmolError } from "./smolError.js";
 import { ModelLike } from "./types.js";
 import type { ModelDataBlob } from "./modelData.js";
 import type { CostEstimate } from "./types/costEstimate.js";
+import { currentRates, type PriceChange } from "./util/priceChange.js";
 import { round } from "./util/util.js";
 
 const TOKEN_COST_UNIT = 1_000_000;
@@ -90,36 +91,9 @@ export class Model {
         cachedInputTokenCost?: number;
         cacheCreationInputTokenCost?: number;
       };
-      priceChange?: {
-        date: string;
-        inputTokenCost?: number;
-        outputTokenCost?: number;
-        cachedInputTokenCost?: number;
-        cacheCreationInputTokenCost?: number;
-        inputAudioTokenCost?: number;
-      };
+      priceChange?: PriceChange;
     };
-    const rates = { ...baseRates };
-    // An announced price change takes over from its date on, so an
-    // introductory price stops being used once it ends.
-    const priceChange = baseRates.priceChange;
-    if (priceChange !== undefined && Date.now() >= Date.parse(priceChange.date)) {
-      if (priceChange.inputTokenCost !== undefined) {
-        rates.inputTokenCost = priceChange.inputTokenCost;
-      }
-      if (priceChange.outputTokenCost !== undefined) {
-        rates.outputTokenCost = priceChange.outputTokenCost;
-      }
-      if (priceChange.cachedInputTokenCost !== undefined) {
-        rates.cachedInputTokenCost = priceChange.cachedInputTokenCost;
-      }
-      if (priceChange.cacheCreationInputTokenCost !== undefined) {
-        rates.cacheCreationInputTokenCost = priceChange.cacheCreationInputTokenCost;
-      }
-      if (priceChange.inputAudioTokenCost !== undefined) {
-        rates.inputAudioTokenCost = priceChange.inputAudioTokenCost;
-      }
-    }
+    const rates = { ...currentRates(baseRates) };
     // A prompt over the long-context threshold is billed at the long-context
     // rates for the whole request, input and output alike. The prompt size
     // counts every input bucket, cached ones included.

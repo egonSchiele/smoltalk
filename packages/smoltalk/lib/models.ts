@@ -6,6 +6,7 @@ import {
   type HostedTool,
   type HostedToolPrice,
 } from "./modelData.js";
+import type { PriceChange } from "./util/priceChange.js";
 export const providers = [
   "ollama",
   "openai",
@@ -44,6 +45,8 @@ export type BaseModel = {
   lastUpdated?: string;
   family?: string;
   openWeights?: boolean;
+  /** An announced price change. See `currentRates`. */
+  priceChange?: PriceChange;
 };
 
 export type SpeechToTextModel = BaseModel & {
@@ -120,18 +123,6 @@ export type TextModel = BaseModel & {
     cachedInputTokenCost?: number;
     cacheCreationInputTokenCost?: number;
   };
-  /**
-   * Rates that replace the base ones from `date` (YYYY-MM-DD, UTC) on, for
-   * an announced price change such as the end of an introductory price.
-   */
-  priceChange?: {
-    date: string;
-    inputTokenCost?: number;
-    outputTokenCost?: number;
-    cachedInputTokenCost?: number;
-    cacheCreationInputTokenCost?: number;
-    inputAudioTokenCost?: number;
-  };
 };
 
 export type EmbeddingsModel = {
@@ -155,6 +146,8 @@ export type DecisionModel = {
   description?: string;
   /** Cost per 1M input tokens, in dollars. Output is free. */
   inputTokenCost?: number;
+  /** An announced price change. See `currentRates`. */
+  priceChange?: PriceChange;
   /** The most questions one request may carry. */
   maxQuestions?: number;
 };
@@ -293,6 +286,7 @@ export const textToSpeechModels = [
     description: "Gemini 3.8 Flash TTS (GA 2026-09-22). Introductory pricing through December 31, 2026; $1.00 input / $18.00 audio output per 1M from January 1, 2027.",
     inputTokenCost: 0.5, // $/1M text-input tokens, verified 2026-09-27
     outputAudioTokenCost: 9.0, // $/1M audio-output tokens
+    priceChange: { date: "2027-01-01", inputTokenCost: 1.0, outputAudioTokenCost: 18.0 },
     formats: ["pcm", "wav"],
   },
   {
@@ -302,6 +296,7 @@ export const textToSpeechModels = [
     description: "Gemini 3.8 Flash-Lite TTS (GA 2026-09-22). Introductory pricing through December 31, 2026; $1.00 input / $12.00 audio output per 1M from January 1, 2027.",
     inputTokenCost: 0.5, // $/1M text-input tokens, verified 2026-09-27
     outputAudioTokenCost: 6.0, // $/1M audio-output tokens
+    priceChange: { date: "2027-01-01", inputTokenCost: 1.0, outputAudioTokenCost: 12.0 },
     formats: ["pcm", "wav"],
   },
   {
@@ -2883,6 +2878,7 @@ export const decisionModels: DecisionModel[] = [
     description:
       "TypeSafe's preview alias, currently pointing to jev-1.16. Introductory price of $0.021 per 1M input tokens through December 31, 2026 (UTC); $0.042 from January 1, 2027.",
     inputTokenCost: 0.021,
+    priceChange: { date: "2027-01-01", inputTokenCost: 0.042 },
   },
   {
     type: "decision",
@@ -2891,6 +2887,7 @@ export const decisionModels: DecisionModel[] = [
     description:
       "Jev 1.16 (released 2026-12-16) through the TypeSafe decision protocol, supported until at least December 16, 2028. jev-latest still points to jev-1.14. No limit on question count; a request must fit in 64K tokens, 32K per question. Introductory price of $0.021 per 1M input tokens through December 31, 2026 (UTC); $0.042 from January 1, 2027.",
     inputTokenCost: 0.021,
+    priceChange: { date: "2027-01-01", inputTokenCost: 0.042 },
   },
   {
     type: "decision",
@@ -2915,6 +2912,7 @@ export const decisionModels: DecisionModel[] = [
     description:
       "Jev 1.16 through OpenRouter. Answers yes/no, choice, and score questions with calibrated probabilities. Introductory price of $0.021 per 1M input tokens through December 31, 2026 (UTC); $0.042 from January 1, 2027.",
     inputTokenCost: 0.021,
+    priceChange: { date: "2027-01-01", inputTokenCost: 0.042 },
   },
   {
     type: "decision",
