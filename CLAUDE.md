@@ -190,6 +190,9 @@ order: notes, searches, reasoning, citations and calls.
   search tool not offered (checked 2026-12-17).
 - A tool call the message no longer has is left out, with the reasoning that
   led to it. Text a caller changed takes the place of the reply's text.
+- The progress notes follow the message's `commentary`: a note the caller
+  removed is left out, and a changed one is sent as changed. A message with
+  no `commentary` sends no notes.
 - A search holds the query, not the page. What the model read is in the
   encrypted reasoning after it, so another model learns only that the search
   was made.

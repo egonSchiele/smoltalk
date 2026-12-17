@@ -265,7 +265,12 @@ export class AssistantMessage extends BaseMessage implements MessageClass {
     const output = this._reasoning?.responsesOutput;
     // Matched by provider only: a search is not tied to the model that made it.
     if (output !== undefined && target?.provider === this._reasoning?.provider) {
-      const message = { text: this.content, phase: this._phase, toolCalls: this.toolCalls ?? [] };
+      const message = {
+        text: this.content,
+        commentary: this._commentary ?? [],
+        phase: this._phase,
+        toolCalls: this.toolCalls ?? [],
+      };
       const withReasoning = this.replayableReasoning(target) !== undefined;
       return replayResponsesOutput(output as any[], message, withReasoning);
     }

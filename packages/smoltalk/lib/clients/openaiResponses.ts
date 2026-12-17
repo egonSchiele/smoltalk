@@ -667,10 +667,12 @@ export class SmolOpenAiResponses extends BaseClient implements SmolClient {
     const incompleteReason = finalResponse?.incomplete_details?.reason;
     const rawStopReason = incompleteReason ?? finalResponse?.status ?? undefined;
 
-    // The finished response carries the hosted tool calls (web search), as
-    // the sync path's does.
+    // From the items as they finished. On a ChatGPT plan the finished
+    // response has none. A server that sends no item events has them only
+    // there.
+    const finishedItems = outputItems.length > 0 ? outputItems : finalResponse.output;
     const { results: hostedToolResults, cost: finalCost } = applyHostedToolCost(
-      parseOpenAIResponsesHostedTools(finalResponse, this.hostedToolProvider()),
+      parseOpenAIResponsesHostedTools({ output: finishedItems }, this.hostedToolProvider()),
       cost,
       this.getModel(),
       this.config.modelData,

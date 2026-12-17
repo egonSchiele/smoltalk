@@ -143,6 +143,12 @@ describe.each(paths)("a reply that searched the web, sent back ($path)", ({ read
     ]);
   });
 
+  it("reports the search as a hosted tool result", async () => {
+    const [result] = (await read(ANSWERED)).hostedToolResults ?? [];
+    expect(result).toMatchObject({ queries: ["node lts", "node lts"], callCount: 2 });
+    expect(result.citations?.[0].url).toBe("https://nodejs.org");
+  });
+
   it("keeps labels and citations, and sends no ids", async () => {
     const items = sentBack(kept(await read(ANSWERED)));
     expect(items.some((item) => "id" in item)).toBe(false);
@@ -193,6 +199,50 @@ describe("a reply that searched the web, sent back after a change", () => {
       "It is 27.",
     ]);
     expect(sentBack(reply).at(-1).phase).toBe("final_answer");
+  });
+
+  it("sends changed text when the reply ends with an empty message", async () => {
+    const empty = { ...message("", "final_answer"), content: [] };
+    const reply = kept(await synced([search, answer, empty]), { content: "It is 27." });
+    expect(outline(sentBack(reply))).toEqual(["web_search_call", "It is 27."]);
+  });
+
+  it("sends text added to a reply that had none after its searches", async () => {
+    const reply = kept(await synced([search, reasoning("call"), call]), { content: "Saving it." });
+    expect(outline(sentBack(reply))).toEqual(["web_search_call", "Saving it.", "reasoning:call", "call:c1"]);
+  });
+
+  const NOTED = [reasoning("a"), checking, search, reasoning("b"), confirmed, reasoning("c"), answer];
+
+  it("sends a changed note in place of the note", async () => {
+    const reply = kept(await synced(NOTED), { commentary: ["[redacted]", "Confirmed, saving."] });
+    const items = sentBack(reply);
+    expect(outline(items)).toEqual([
+      "reasoning:a",
+      "[redacted]",
+      "web_search_call",
+      "reasoning:b",
+      "Confirmed, saving.",
+      "reasoning:c",
+      "It is 26.",
+    ]);
+    expect(items[1].phase).toBe("commentary");
+  });
+
+  it("leaves out a removed note and the reasoning that led to it", async () => {
+    const reply = kept(await synced(NOTED), { commentary: ["Confirmed, saving."] });
+    expect(outline(sentBack(reply))).toEqual([
+      "web_search_call",
+      "reasoning:b",
+      "Confirmed, saving.",
+      "reasoning:c",
+      "It is 26.",
+    ]);
+  });
+
+  it("sends no notes for a message that has none", async () => {
+    const reply = kept(await synced(NOTED), { commentary: undefined });
+    expect(outline(sentBack(reply))).toEqual(["web_search_call", "reasoning:c", "It is 26."]);
   });
 
   it("takes trimmed text for the same text", async () => {

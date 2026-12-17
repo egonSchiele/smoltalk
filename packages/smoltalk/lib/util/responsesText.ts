@@ -30,7 +30,8 @@ export function isCommentary(item: ResponsesOutputItem): boolean {
   return phaseOf(item) === "commentary";
 }
 
-function textOf(item: ResponsesOutputItem): string {
+/** A message's text. */
+export function textOf(item: ResponsesOutputItem): string {
   const parts = (item.content ?? []).filter((part) => part.type === "output_text");
   return parts.map((part) => part.text ?? "").join("");
 }
