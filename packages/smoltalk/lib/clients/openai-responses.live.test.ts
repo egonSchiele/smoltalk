@@ -163,3 +163,48 @@ describe.runIf(haveKey)("OpenAI Responses - notes sent back", () => {
     expect(result.value.output).toContain("26");
   });
 });
+
+// The model must be told of its own web searches, or it searches again. With
+// the searches left out it answers the last question with a query it made up.
+// It skipped the search in at least 3 of 23 tries (checked 2026-12-17), so the test
+// asks up to four times.
+describe.runIf(haveKey)("OpenAI Responses - web searches sent back", () => {
+  const base = {
+    provider: "openai-responses",
+    maxTokens: 4000,
+    hostedTools: ["web_search"],
+  };
+  const question = userMessage(
+    "First write one short sentence saying what you will look up. Then search the web for the latest Node.js LTS version and answer.",
+  );
+  const followUp = userMessage(
+    "Do not search again. Which exact query did you search the web for? Reply with one query only, copied exactly.",
+  );
+  const queriesIn = (result: PromptResult): string[] =>
+    (result.reasoningRecord?.responsesOutput ?? []).flatMap((item: any) => item.action?.queries ?? item.action?.query ?? []);
+
+  it("tells the same model, and another one, what it searched for", { timeout: 180_000 }, async () => {
+    let result: PromptResult | undefined;
+    let queries: string[] = [];
+    for (let attempt = 0; attempt < 4 && queries.length === 0; attempt++) {
+      const first = await text({ ...base, model: "gpt-5.4-mini", reasoningEffort: "medium", messages: [question] });
+      if (!first.success) throw new Error(first.error);
+      result = first.value;
+      queries = queriesIn(result);
+    }
+    if (result === undefined || queries.length === 0) {
+      throw new Error("the model never searched, so this run shows nothing");
+    }
+    const reply = assistantMessage(result.output, {
+      reasoning: result.reasoningRecord,
+      commentary: result.commentary,
+      phase: result.phase,
+    });
+    for (const model of ["gpt-5.4-mini", "gpt-4.1-mini"]) {
+      const second = await text({ ...base, model, messages: [question, reply, followUp] });
+      if (!second.success) throw new Error(`${model}: ${second.error}`);
+      const said = second.value.output ?? "";
+      expect(queries.some((query) => said.includes(query)), `${model} said ${said}, not one of ${queries}`).toBe(true);
+    }
+  });
+});

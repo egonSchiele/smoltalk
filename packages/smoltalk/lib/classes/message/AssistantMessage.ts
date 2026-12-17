@@ -35,6 +35,7 @@ import {
   replayableThinkingBlocks,
   type ReplayTarget,
 } from "../../util/reasoning.js";
+import { replayResponsesOutput } from "../../util/responsesReplay.js";
 
 /** Google's documented stand-in for a missing thought signature. */
 const SKIP_THOUGHT_SIGNATURE = "skip_thought_signature_validator";
@@ -261,6 +262,13 @@ export class AssistantMessage extends BaseMessage implements MessageClass {
   }
 
   toOpenAIResponseInputItem(target?: ReplayTarget): ResponseInputItem | ResponseInputItem[] {
+    const output = this._reasoning?.responsesOutput;
+    // Matched by provider only: a search is not tied to the model that made it.
+    if (output !== undefined && target?.provider === this._reasoning?.provider) {
+      const message = { text: this.content, phase: this._phase, toolCalls: this.toolCalls ?? [] };
+      const withReasoning = this.replayableReasoning(target) !== undefined;
+      return replayResponsesOutput(output as any[], message, withReasoning);
+    }
     const notes = (this._commentary ?? []).map((note) => outputMessage(note, "commentary"));
     return [...notes, ...this.answerAndCallItems(target)];
   }

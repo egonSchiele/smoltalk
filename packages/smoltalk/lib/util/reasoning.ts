@@ -30,6 +30,7 @@ export function chatReasoningFields(record: ReasoningRecord): Record<string, unk
     case "reasoning_content":
       return { reasoning_content: record.text };
     case "responsesItems":
+    case "responsesOutput":
     case "anthropicContent":
       // Input items or content blocks of their own, not chat fields.
       return {};

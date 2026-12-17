@@ -107,6 +107,7 @@ A record goes back in the field it came in:
 | OpenRouter `reasoning` with no details | `reasoning` | `reasoning: text` |
 | A compatible server's `reasoning_content` (vLLM, DeepSeek, Kimi) | `reasoning_content` | `reasoning_content: text` |
 | Responses API `reasoning` output items | `responsesItems` | each item, just before the item it led to |
+| Responses API replies that searched the web | `responsesOutput` | the reply's whole `output`, without ids |
 | Anthropic replies with thinking mixed with hosted tool blocks, or redacted thinking | `anthropicContent` | the reply's content list, unchanged (tool_use blocks the message no longer has are dropped) |
 
 The record keeps the text only when no details or items came, so the
@@ -158,12 +159,12 @@ entry), and the encrypted items come back on the reply. Each item records
 the `call_id` of the function call directly after it, or `"message"`, and
 goes back just before that item. An item with no `encrypted_content` is not
 kept, because an item sent back by id alone fails when the conversation is
-not stored. An item followed by anything else, such as a hosted web search,
-is not kept either. Nor is an item that led to a progress note, when the
-reply also has an answer: a record can name only the message that `output`
-became. The notes themselves go back, if the caller gives the assistant
-message the result's `commentary` and `phase`. An item whose function call is gone from the message
-is dropped, because the API refuses a reasoning item sent on its own.
+not stored. An item followed by anything else is not kept either. Nor is an
+item that led to a progress note, when the reply also has an answer: a
+record can name only the message that `output` became. The notes themselves go back, if the caller gives the assistant
+message the result's `commentary` and `phase`. An item whose function call is
+gone from the message is dropped, because the API refuses a reasoning item
+sent on its own.
 A reasoning model missing from the registry, or whose entry has no
 `reasoning` field, never asks for the encrypted items, so its reasoning
 never goes back and nothing reports it. Add the model to the registry, or
@@ -171,6 +172,27 @@ pass it in `modelData`, to turn replay on for it. `store` is left at
 OpenAI's default. Two live tests in
 `openai-responses.live.test.ts` check that the items are accepted before a
 function call and before a text reply.
+
+**A Responses reply that searched the web.** OpenAI runs a hosted search
+inside the reply, and a message has no field for it. Rebuilt without it, the
+model reads "I'll check the docs" with no sign that it did, and searches
+again: one agent cited a new search in 13 replies in a row. So a reply with a
+`web_search_call` keeps its whole `output` in a `responsesOutput` record
+(`lib/util/responsesReplay.ts`), and the next request gets every item in its
+order: notes, searches, reasoning, citations and calls.
+
+- It matches by provider only, as `anthropicContent` does, because a search
+  is not tied to the model that made it. Its reasoning still goes only to the
+  model that wrote it, and not with `replayReasoning: false`.
+- Every item goes back without its `id`. OpenAI ties ids together, and
+  refuses a message sent with its id but without the reasoning before it.
+  Without ids every form was accepted, with `store` on and off, and with the
+  search tool not offered (checked 2026-12-17).
+- A tool call the message no longer has is left out, with the reasoning that
+  led to it. Text a caller changed takes the place of the reply's text.
+- A search holds the query, not the page. What the model read is in the
+  encrypted reasoning after it, so another model learns only that the search
+  was made.
 
 Not covered: Ollama and llama-cpp, whose clients do not extend `SmolOpenAi`,
 and DeepSeek's rule that every earlier assistant message carry a
@@ -378,8 +400,9 @@ subscription?".
   reads `_textStream` and returns its `done` result.
 - **No cost.** The plan or the user's ChatGPT credits pay, and no response
   says which, so `calculateUsageAndCost` keeps the token counts only. The
-  provider is aliased to the `openai` family in `PROVIDER_FAMILY_ALIAS` for
-  capabilities; the dropped cost is what stops it borrowing their prices.
+  provider is aliased to `openai-responses`, then `openai`, in
+  `PROVIDER_FAMILY_ALIAS` for capabilities, so a model listed under either
+  is found; the dropped cost is what stops it borrowing their prices.
 - **Errors.** `subscription_sharing_usage_limit_exceeded` is a
   `SmolQuotaError`, like `insufficient_quota`. Callers must not retry it.
 

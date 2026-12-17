@@ -390,11 +390,12 @@ export const ThinkingBlockSchema = z.object({
 });
 
 /** How a reasoning record goes back: in the chat field it arrived in, as
- *  Responses input items, or as an Anthropic reply's whole content list. */
+ *  Responses input items, or as a Responses or Anthropic reply's whole list. */
 export type ReasoningFormat =
   | "reasoning"
   | "reasoning_content"
   | "responsesItems"
+  | "responsesOutput"
   | "anthropicContent";
 
 /** One Responses `reasoning` item, and the `call_id` of the function call
@@ -420,6 +421,9 @@ export type ReasoningRecord = {
   details?: unknown[];
   /** The Responses `reasoning` items, each with the item that followed it. */
   responsesItems?: ResponsesReasoningEntry[];
+  /** A Responses reply's `output`, in order. Kept only for a reply that
+   *  searched the web, whose searches the message has no field for. */
+  responsesOutput?: unknown[];
   /** An Anthropic reply's content blocks, in order, as the API sent them.
    *  Kept only when the rebuild from thinking blocks, text and tool calls
    *  would not match what the API sent. */
@@ -430,11 +434,12 @@ export const ReasoningRecordSchema: z.ZodType<ReasoningRecord> = z.object({
   provider: z.string(),
   model: z.string(),
   text: z.string(),
-  format: z.enum(["reasoning", "reasoning_content", "responsesItems", "anthropicContent"]),
+  format: z.enum(["reasoning", "reasoning_content", "responsesItems", "responsesOutput", "anthropicContent"]),
   details: z.array(z.unknown()).optional(),
   responsesItems: z
     .array(z.object({ item: z.unknown(), followedBy: z.string() }))
     .optional(),
+  responsesOutput: z.array(z.unknown()).optional(),
   anthropicContent: z.array(z.unknown()).optional(),
 }) as z.ZodType<ReasoningRecord>;
 

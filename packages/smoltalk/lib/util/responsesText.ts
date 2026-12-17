@@ -70,7 +70,7 @@ export type StreamedMessages = {
   addText: (event: Position & { delta: string }) => StreamChunk;
   addScores: (event: Position & { logprobs?: OpenAILogprob[] }) => void;
   /** A message is finished: its label, if it has one now. Gives the
-   *  message as collected. */
+   *  finished copy, with what it lacks taken from the stream. */
   finish: (event: Position & { item: ResponsesOutputItem }) => ResponsesOutputItem;
   /** Every message so far, in order, unfinished ones too. */
   all: () => ResponsesOutputItem[];
@@ -111,7 +111,8 @@ export function streamedMessages(): StreamedMessages {
       if (textOf(message) === "") {
         message.content = event.item.content;
       }
-      return message;
+      const content = textOf(event.item) === "" ? message.content : event.item.content;
+      return { ...event.item, phase: message.phase, content };
     },
     all: () => Object.values(messages),
   };
