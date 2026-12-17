@@ -124,8 +124,12 @@ export function reasoningFromParts(
  *  (`store: false`, or an organization with zero data retention). An item
  *  followed by anything else, such as a hosted web search, or by nothing, is
  *  dropped, because the API refuses a reasoning item sent without the item
- *  it led to. */
-export function responsesReasoningEntries(output: any[]): ResponsesReasoningEntry[] {
+ *  it led to. One followed by a message that `leftOut` picks is dropped for
+ *  the same reason: the caller says which messages do not go back. */
+export function responsesReasoningEntries(
+  output: any[],
+  leftOut: (message: any) => boolean = () => false,
+): ResponsesReasoningEntry[] {
   const entries: ResponsesReasoningEntry[] = [];
   output.forEach((item, position) => {
     if (item?.type !== "reasoning" || typeof item.encrypted_content !== "string") {
@@ -134,7 +138,7 @@ export function responsesReasoningEntries(output: any[]): ResponsesReasoningEntr
     const next = output[position + 1];
     if (next?.type === "function_call") {
       entries.push({ item, followedBy: next.call_id });
-    } else if (next?.type === "message") {
+    } else if (next?.type === "message" && !leftOut(next)) {
       entries.push({ item, followedBy: "message" });
     }
   });

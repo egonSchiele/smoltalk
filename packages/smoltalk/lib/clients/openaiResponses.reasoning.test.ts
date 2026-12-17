@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { SmolOpenAiResponses } from "./openaiResponses.js";
 import { assistantMessage, userMessage } from "../classes/message/index.js";
 import { ToolCall } from "../classes/ToolCall.js";
-import type { SmolConfig } from "../types.js";
+import type { PromptResult, SmolConfig } from "../types.js";
 
 // Encrypted reasoning from the Responses API goes back to the same model.
 // See "Reasoning sent back to the model" in CLAUDE.md.
@@ -177,5 +177,100 @@ describe("SmolOpenAiResponses reasoning summaries", () => {
       rawAttributes: { reasoning: { effort: "low" } },
     });
     expect(request.reasoning).toEqual({ effort: "low" });
+  });
+});
+
+// A reply can hold reasoning before a note and more before the answer. The
+// note is left out of `output`, so its reasoning has nothing to go before.
+describe("SmolOpenAiResponses reasoning before a progress note", () => {
+  const usage = { input_tokens: 1, output_tokens: 1, total_tokens: 2 };
+  const reasoning = (id: string) => ({ ...item, id });
+  const message = (text: string, phase: string) => ({
+    type: "message",
+    phase,
+    content: [{ type: "output_text", text }],
+  });
+  const search = { type: "web_search_call", action: { type: "search", query: "node" } };
+  const note = message("Looking it up.", "commentary");
+  const answer = message("It is 26.", "final_answer");
+
+  async function synced(output: any[]): Promise<PromptResult> {
+    const client = provider(REASONING_MODEL);
+    (client as any).client.responses.create = async () => ({ output, status: "completed", usage });
+    const result = await client._textSync(config(REASONING_MODEL));
+    if (!result.success) throw new Error(result.error);
+    return result.value;
+  }
+
+  async function streamed(output: any[]): Promise<PromptResult> {
+    const client = provider(REASONING_MODEL);
+    (client as any).client.responses.create = async () => {
+      async function* events() {
+        for (const [output_index, finished] of output.entries()) {
+          yield { type: "response.output_item.done", output_index, item: finished };
+        }
+        yield { type: "response.completed", response: { status: "completed", output, usage } };
+      }
+      return events();
+    };
+    for await (const chunk of client._textStream(config(REASONING_MODEL))) {
+      if (chunk.type === "done") return chunk.result;
+    }
+    throw new Error("the stream did not finish");
+  }
+
+  /** What the reply's message sends on the next request, by id or text. */
+  function sentBack(result: PromptResult): string[] {
+    const reply = assistantMessage(result.output, {
+      reasoning: result.reasoningRecord,
+      toolCalls: result.toolCalls,
+    });
+    const { input } = build(REASONING_MODEL, { messages: [reply] });
+    return input.map((sent: any) => sent.id ?? sent.content ?? sent.call_id);
+  }
+
+  const paths = [
+    { path: "sync", read: synced },
+    { path: "stream", read: streamed },
+  ];
+
+  it.each(paths)("goes back only with the answer it led to ($path)", async ({ read }) => {
+    const result = await read([reasoning("rs_note"), note, search, reasoning("rs_answer"), answer]);
+    expect(sentBack(result)).toEqual(["rs_answer", "It is 26."]);
+  });
+
+  it.each(paths)("is not moved to an answer right after the note ($path)", async ({ read }) => {
+    const result = await read([reasoning("rs_note"), note, answer]);
+    expect(sentBack(result)).toEqual(["It is 26."]);
+  });
+
+  it.each(paths)("goes back with a note that is the output ($path)", async ({ read }) => {
+    const result = await read([reasoning("rs_note"), note, call]);
+    expect(sentBack(result).slice(0, 2)).toEqual(["rs_note", "Looking it up."]);
+  });
+
+  it("reads a label that the finished message does not repeat", async () => {
+    const client = provider(REASONING_MODEL);
+    const unlabeled = { ...note, phase: undefined };
+    (client as any).client.responses.create = async () => {
+      async function* events() {
+        yield { type: "response.output_item.done", output_index: 0, item: reasoning("rs_note") };
+        yield { type: "response.output_item.added", output_index: 1, item: { ...note, content: [] } };
+        yield { type: "response.output_item.done", output_index: 1, item: unlabeled };
+        yield { type: "response.output_item.done", output_index: 2, item: answer };
+        yield { type: "response.completed", response: { status: "completed", output: [], usage } };
+      }
+      return events();
+    };
+    let result: PromptResult | undefined;
+    for await (const chunk of client._textStream(config(REASONING_MODEL))) {
+      if (chunk.type === "done") result = chunk.result;
+    }
+    expect(sentBack(result!)).toEqual(["It is 26."]);
+  });
+
+  it.each(paths)("keeps all the reasoning text for logs ($path)", async ({ read }) => {
+    const result = await read([reasoning("rs_note"), note, reasoning("rs_answer"), answer]);
+    expect(result.reasoning).toBe("plan\n\nplan");
   });
 });
