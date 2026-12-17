@@ -16,7 +16,7 @@ import { BaseClient } from "./baseClient.js";
 import { zodToOpenAIResponsesTool } from "../util/tool.js";
 import { responseFormatToJsonSchema } from "../util/jsonSchema.js";
 import { normalizeOpenAIResponsesStopReason } from "../util/stopReason.js";
-import { topAlternatives, type ResponsesOutputItem } from "./logprobs.js";
+import { topAlternatives } from "./logprobs.js";
 import { sanitizeAttributes } from "../util/util.js";
 import { ModelName } from "../models.js";
 import { CostEstimate, TokenUsage, HostedToolResult, WebSearchSource, WebSearchCitation } from "../types.js";
@@ -27,13 +27,7 @@ import type {
 } from "openai/resources/responses/responses.js";
 import { Model } from "../model.js";
 import { responsesReasoningEntries, responsesReasoningText } from "../util/reasoning.js";
-import {
-  emptyMessage,
-  isCommentary,
-  partAt,
-  responsesText,
-  withStreamedScores,
-} from "../util/responsesText.js";
+import { responsesText, streamedMessages } from "../util/responsesText.js";
 import {
   SmolContentPolicyError,
   SmolContextWindowExceededError,
@@ -510,9 +504,7 @@ export class SmolOpenAiResponses extends BaseClient implements SmolClient {
       this.rethrowAsSmolError(error);
     }
 
-    // The message being written. Once finished it is in `outputItems`; what
-    // a cut-off reply leaves here is the part that came.
-    let openMessage = emptyMessage();
+    const messages = streamedMessages();
     const functionCalls = new Map<
       string,
       { name: string; arguments: string; call_id: string }
@@ -539,15 +531,13 @@ export class SmolOpenAiResponses extends BaseClient implements SmolClient {
         }
 
         case "response.output_text.delta": {
-          const part = partAt(openMessage, event.content_index);
-          part.text = (part.text ?? "") + event.delta;
-          yield { type: isCommentary(openMessage) ? "commentary" : "text", text: event.delta };
+          yield messages.addText(event);
           break;
         }
 
         case "response.output_text.done": {
           // The SDK types a score's token as optional; the API always sends it.
-          partAt(openMessage, event.content_index).logprobs = (event as any).logprobs;
+          messages.addScores(event as any);
           break;
         }
 
@@ -555,7 +545,7 @@ export class SmolOpenAiResponses extends BaseClient implements SmolClient {
         // response.output_item.done. The argument events carry neither.
         case "response.output_item.added": {
           if (event.item.type === "message") {
-            openMessage = emptyMessage(event.item.phase);
+            messages.start({ ...event, item: event.item });
           }
           if (event.item.type === "function_call") {
             functionCalls.set(event.item.id!, {
@@ -596,11 +586,9 @@ export class SmolOpenAiResponses extends BaseClient implements SmolClient {
         }
 
         case "response.output_item.done": {
+          outputItems.push(event.item);
           if (event.item.type === "message") {
-            outputItems.push(withStreamedScores(event.item as ResponsesOutputItem, openMessage));
-            openMessage = emptyMessage();
-          } else {
-            outputItems.push(event.item);
+            messages.finish({ ...event, item: event.item });
           }
           if (event.item.type === "function_call") {
             const entry = functionCalls.get(event.item.id!);
@@ -642,7 +630,7 @@ export class SmolOpenAiResponses extends BaseClient implements SmolClient {
     }
 
     this.logger.debug("Streaming response completed from OpenAI Responses API");
-    const reply = responsesText([...outputItems, openMessage]);
+    const reply = responsesText(messages.all());
     this.statelogClient?.promptResponse({ content: reply.output, usage, cost });
 
     const toolCalls: ToolCall[] = [];

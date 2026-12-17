@@ -4,10 +4,11 @@
 
 import {
   responsesOutputLogprobs,
+  type OpenAILogprob,
   type ResponsesOutputItem,
   type ResponsesOutputPart,
 } from "../clients/logprobs.js";
-import type { TokenLogprob } from "../types.js";
+import type { StreamChunk, TokenLogprob } from "../types.js";
 import { joinReasoningTexts } from "./reasoning.js";
 
 /** The text fields of a `PromptResult`. */
@@ -48,33 +49,60 @@ export function responsesText(output: ResponsesOutputItem[]): ResponsesText {
   };
 }
 
-/** A message that has no text yet. */
-export function emptyMessage(phase?: string | null): ResponsesOutputItem {
-  return { type: "message", phase, content: [] };
-}
+/** Where a stream event's text belongs. OpenAI always sends both. An event
+ *  from a server that sends neither belongs to the first part of the first
+ *  message. */
+type Position = { output_index?: number | null; content_index?: number | null };
 
-/** `message`'s part at `index`, for a stream to write into. It is added
- *  when the message has none there. */
-export function partAt(message: ResponsesOutputItem, index: number = 0): ResponsesOutputPart {
-  const content = (message.content ??= []);
-  while (content.length <= index) {
-    content.push({ type: "output_text", text: "", logprobs: [] });
+/** The messages of a reply as a stream writes them. */
+export type StreamedMessages = {
+  /** A message has started: its label, if it has one yet. */
+  start: (event: Position & { item: ResponsesOutputItem }) => void;
+  /** Adds a piece of text, and gives the chunk to send for it. */
+  addText: (event: Position & { delta: string }) => StreamChunk;
+  addScores: (event: Position & { logprobs?: OpenAILogprob[] }) => void;
+  /** A message is finished: its label, if it has one now. */
+  finish: (event: Position & { item: ResponsesOutputItem }) => void;
+  /** Every message so far, in order, unfinished ones too. */
+  all: () => ResponsesOutputItem[];
+};
+
+/** Collects a reply's messages from its stream events. A message is what
+ *  was streamed, since that is what a listener was sent: the finished copy
+ *  adds its label, and its text only when none was streamed. */
+export function streamedMessages(): StreamedMessages {
+  // By `output_index`, which puts them in the reply's order.
+  const messages: Record<number, ResponsesOutputItem> = {};
+
+  function messageAt({ output_index }: Position): ResponsesOutputItem {
+    return (messages[output_index ?? 0] ??= { type: "message", content: [] });
   }
-  return content[index];
-}
 
-/** A finished message, with the token scores it came without taken from
- *  the same message as it was streamed: OpenAI always sends them with the
- *  text's own event, and may leave them off the finished message. */
-export function withStreamedScores(
-  finished: ResponsesOutputItem,
-  streamed: ResponsesOutputItem,
-): ResponsesOutputItem {
-  const content = finished.content?.map((part, index) => {
-    if (part.logprobs !== undefined && part.logprobs.length > 0) {
-      return part;
-    }
-    return { ...part, logprobs: streamed.content?.[index]?.logprobs };
-  });
-  return { ...finished, content };
+  function partAt(event: Position): ResponsesOutputPart {
+    const content = (messageAt(event).content ??= []);
+    return (content[event.content_index ?? 0] ??= { type: "output_text" });
+  }
+
+  return {
+    start: (event) => {
+      messageAt(event).phase = event.item.phase;
+    },
+    addText: (event) => {
+      const part = partAt(event);
+      part.text = (part.text ?? "") + event.delta;
+      const type = isCommentary(messageAt(event)) ? "commentary" : "text";
+      return { type, text: event.delta };
+    },
+    addScores: (event) => {
+      partAt(event).logprobs = event.logprobs;
+    },
+    finish: (event) => {
+      const message = messageAt(event);
+      message.phase = event.item.phase ?? message.phase;
+      if (textOf(message) === "") {
+        message.content = event.item.content;
+      }
+    },
+    all: () => Object.values(messages),
+  };
 }
