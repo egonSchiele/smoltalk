@@ -308,7 +308,8 @@ export const textToSpeechModels = [
     type: "text-to-speech",
     modelName: "gemini-3.1-flash-tts-preview",
     provider: "google",
-    description: "Scheduled shutdown December 18, 2026 (postponed from November 17, 2026); migrate to gemini-3.8-flash-tts or gemini-3.8-flash-lite-tts.",
+    disabled: true,
+    description: "DEPRECATED: shuts down December 18, 2026 (postponed from November 17, 2026); migrate to gemini-3.8-flash-tts or gemini-3.8-flash-lite-tts.",
     inputTokenCost: 1.0, // $/1M text-input tokens, verified 2026-09-21
     outputAudioTokenCost: 20.0, // $/1M audio-output tokens
     formats: ["pcm", "wav"],
@@ -317,7 +318,8 @@ export const textToSpeechModels = [
     type: "text-to-speech",
     modelName: "gemini-2.5-flash-preview-tts",
     provider: "google",
-    description: "Scheduled shutdown December 18, 2026 (postponed from November 17, 2026); migrate to gemini-3.8-flash-tts or gemini-3.8-flash-lite-tts.",
+    disabled: true,
+    description: "DEPRECATED: shuts down December 18, 2026 (postponed from November 17, 2026); migrate to gemini-3.8-flash-tts or gemini-3.8-flash-lite-tts.",
     inputTokenCost: 0.5, // $/1M text-input tokens, verified 2026-08-09
     outputAudioTokenCost: 10.0, // $/1M audio-output tokens
     formats: ["pcm", "wav"],
@@ -326,7 +328,8 @@ export const textToSpeechModels = [
     type: "text-to-speech",
     modelName: "gemini-2.5-pro-preview-tts",
     provider: "google",
-    description: "Scheduled shutdown December 18, 2026 (postponed from November 17, 2026); migrate to gemini-3.8-flash-tts or gemini-3.8-flash-lite-tts.",
+    disabled: true,
+    description: "DEPRECATED: shuts down December 18, 2026 (postponed from November 17, 2026); migrate to gemini-3.8-flash-tts or gemini-3.8-flash-lite-tts.",
     inputTokenCost: 1.0, // $/1M text-input tokens, verified 2026-08-09
     outputAudioTokenCost: 20.0, // $/1M audio-output tokens
     formats: ["pcm", "wav"],
@@ -1162,8 +1165,45 @@ export const textModels = [
   },
   {
     type: "text",
+    modelName: "gpt-6.3-astra",
+    description: "GPT-6.3 Astra (released 2026-12-11) for complex coding, visual design, and research. 1M context window (maximum input 922K tokens). Standard pricing for ≤272K input tokens; prompts above that are billed at 2x input/cache and 1.5x output for the whole request. Cache writes are priced at the 30-minute tier ($10/1M); 12-hour writes are $20/1M. Reasoning effort low/medium/high/xhigh/max; `none` and `minimal` are not supported, and there is no pro mode. The model also accepts audio input, which smoltalk does not send through the Responses API. Cataloged under openai-responses, like the other Astra models, because tool calling requires the Responses API. Knowledge cutoff: May 2026.",
+    maxInputTokens: 922000,
+    maxOutputTokens: 128000,
+    inputTokenCost: 8,
+    cachedInputTokenCost: 0.4,
+    cacheCreationInputTokenCost: 10,
+    outputTokenCost: 40,
+    outputTokensPerSecond: 58,
+    longContext: {
+      inputTokenCost: 16,
+      cachedInputTokenCost: 0.8,
+      cacheCreationInputTokenCost: 20,
+      outputTokenCost: 60,
+      thresholdTokens: 272000,
+    },
+    reasoning: {
+      levels: ["low", "medium", "high", "xhigh", "max"],
+      canDisable: false,
+      outputsThinking: false,
+      outputsSignatures: false,
+    },
+    modalities: {
+      input: ["text", "image"],
+      output: ["text"],
+    },
+    knowledge: "2026-05-18",
+    releaseDate: "2026-12-11",
+    lastUpdated: "2026-12-11",
+    family: "gpt",
+    openWeights: false,
+    structuredOutput: true,
+    temperatureSupported: false,
+    provider: "openai-responses",
+  },
+  {
+    type: "text",
     modelName: "gpt-6.2-astra",
-    description: "GPT-6.2 Astra (released 2026-11-17) for demanding reasoning and coding tasks. 1M context window (maximum input 922K tokens). Standard pricing for ≤272K input tokens; prompts above that are billed at 2x input/cache and 1.5x output for the whole request. Cache writes are priced at the 30-minute tier ($10/1M); 12-hour writes are $20/1M. Reasoning effort `none` is rejected; OpenAI recommends starting at `medium` but does not publish the full level list. Omit temperature, top_p and logprobs. No Flex processing. Cataloged under openai-responses because tool calling requires the Responses API (Chat Completions works only without tools). Knowledge cutoff: May 2026.",
+    description: "GPT-6.2 Astra (released 2026-11-17) for demanding reasoning and coding tasks. Superseded by gpt-6.3-astra at the same price; not deprecated. 1M context window (maximum input 922K tokens). Standard pricing for ≤272K input tokens; prompts above that are billed at 2x input/cache and 1.5x output for the whole request. Cache writes are priced at the 30-minute tier ($10/1M); 12-hour writes are $20/1M. Reasoning effort `none` is rejected; OpenAI recommends starting at `medium` but does not publish the full level list. Omit temperature, top_p and logprobs. No Flex processing. Cataloged under openai-responses because tool calling requires the Responses API (Chat Completions works only without tools). Knowledge cutoff: May 2026.",
     maxInputTokens: 922000,
     maxOutputTokens: 128000,
     inputTokenCost: 8,
@@ -1425,7 +1465,7 @@ export const textModels = [
   {
     type: "text",
     modelName: "gemini-4-argon",
-    description: "DEPRECATED December 1, 2026: shuts down December 15, 2026, after which requests route to gemini-4-carbon at the same rates. GA October 13, 2026. 1M context window (a unified input and output limit), 64K output per synchronous request by default (up to 1,048,576 with long decode); maxInputTokens leaves room for a full 64K output. $4.00 input (all modalities) / $20.00 output / $0.20 cache read per 1M since December 1, 2026. Implicit caching only; explicit caching is not supported. No long-context tier. Thinking levels low/medium/high — `minimal` and `thinking_budget` return a 400. temperature/top_p/top_k are ignored.",
+    description: "DEPRECATED December 1, 2026: since December 15, 2026, requests route to gemini-4-carbon at the same rates, and new projects cannot call it. GA October 13, 2026. 1M context window (a unified input and output limit), 64K output per synchronous request by default (up to 1,048,576 with long decode); maxInputTokens leaves room for a full 64K output. $4.00 input (all modalities) / $20.00 output / $0.20 cache read per 1M since December 1, 2026. Implicit caching only; explicit caching is not supported. No long-context tier. Thinking levels low/medium/high — `minimal` and `thinking_budget` return a 400. temperature/top_p/top_k are ignored.",
     disabled: true,
     maxInputTokens: 983040,
     maxOutputTokens: 65536,
@@ -1457,7 +1497,7 @@ export const textModels = [
   {
     type: "text",
     modelName: "gemini-4-carbon",
-    description: "Google's most capable reasoning model (GA November 10, 2026). 1M context window (a unified input and output limit), 64K output per synchronous request by default (up to 1,048,576 with long decode); maxInputTokens leaves room for a full 64K output. $4.00 input (all modalities) / $20.00 output / $0.20 cache read per 1M since December 1, 2026. Paid tier only. Implicit caching only; explicit caching is not supported. No long-context tier. Thinking levels low/medium/high (default medium) — `minimal` is not supported. temperature/top_p/top_k are ignored.",
+    description: "Google's most capable reasoning model (GA November 10, 2026). 1M context window (a unified input and output limit), 64K output per synchronous request by default (up to 1,048,576 with long decode); maxInputTokens leaves room for a full 64K output. $4.00 input (all modalities) / $20.00 output / $0.20 cache read per 1M since December 1, 2026. Paid tier only. Implicit caching only; explicit caching is not supported. From January 12, 2027, cache writes cost 1.25x the input rate. No long-context tier. Thinking levels low/medium/high (default medium) — `minimal` is not supported. temperature/top_p/top_k are ignored.",
     maxInputTokens: 983040,
     maxOutputTokens: 65536,
     inputTokenCost: 4,
@@ -1487,7 +1527,7 @@ export const textModels = [
   {
     type: "text",
     modelName: "gemini-4-neon",
-    description: "Gemini 4 Neon (GA November 18, 2026). 1M context window (a unified input and output limit), 64K output per synchronous request by default (up to 1,048,576 with long decode); maxInputTokens leaves room for a full 64K output. $3.00 input (all modalities) / $15.00 output / $0.15 cache read per 1M, flat across the full context window; no introductory price. Paid tier only. Implicit caching only; explicit caching is not supported. Thinking levels low/medium/high/xhigh (default high) — `minimal` returns an error. Out-of-range temperature/top_p/top_k return a 400; in-range values are ignored.",
+    description: "Gemini 4 Neon (GA November 18, 2026). 1M context window (a unified input and output limit), 64K output per synchronous request by default (up to 1,048,576 with long decode); maxInputTokens leaves room for a full 64K output. $3.00 input (all modalities) / $15.00 output / $0.15 cache read per 1M, flat across the full context window; no introductory price. Paid tier only. Implicit caching only; explicit caching is not supported. From January 12, 2027, cache writes cost 1.25x the input rate. Thinking levels low/medium/high/xhigh (default high) — `minimal` returns an error. Out-of-range temperature/top_p/top_k return a 400; in-range values are ignored.",
     maxInputTokens: 983040,
     maxOutputTokens: 65536,
     outputTokensPerSecond: 99,
@@ -1517,7 +1557,7 @@ export const textModels = [
   {
     type: "text",
     modelName: "gemini-4-hydrogen",
-    description: "Gemini 4 Hydrogen (GA November 12, 2026). 1M context window (a unified input and output limit), 64K output per synchronous request by default (up to 1,048,576 with long decode); maxInputTokens leaves room for a full 64K output. $1.50 input (all modalities) / $7.50 output / $0.075 cache read per 1M; no long-context tier. Has a free tier. Implicit caching only; explicit caching is not supported. Thinking levels low/medium/high/xhigh (default high) — `minimal` returns an error. Out-of-range temperature/top_p/top_k return a 400; in-range values are ignored.",
+    description: "Gemini 4 Hydrogen (GA November 12, 2026). 1M context window (a unified input and output limit), 64K output per synchronous request by default (up to 1,048,576 with long decode); maxInputTokens leaves room for a full 64K output. $1.50 input (all modalities) / $7.50 output / $0.075 cache read per 1M; no long-context tier. Has a free tier. Implicit caching only; explicit caching is not supported. From January 12, 2027, cache writes cost 1.25x the input rate. Thinking levels low/medium/high/xhigh (default high) — `minimal` returns an error. Out-of-range temperature/top_p/top_k return a 400; in-range values are ignored.",
     maxInputTokens: 983040,
     maxOutputTokens: 65536,
     inputTokenCost: 1.5,
@@ -2838,6 +2878,22 @@ export const decisionModels: DecisionModel[] = [
   },
   {
     type: "decision",
+    modelName: "jev-preview",
+    provider: "typesafe",
+    description:
+      "TypeSafe's preview alias, currently pointing to jev-1.16. Introductory price of $0.021 per 1M input tokens through December 31, 2026 (UTC); $0.042 from January 1, 2027.",
+    inputTokenCost: 0.021,
+  },
+  {
+    type: "decision",
+    modelName: "jev-1.16",
+    provider: "typesafe",
+    description:
+      "Jev 1.16 (released 2026-12-16) through the TypeSafe decision protocol, supported until at least December 16, 2028. jev-latest still points to jev-1.14. No limit on question count; a request must fit in 64K tokens, 32K per question. Introductory price of $0.021 per 1M input tokens through December 31, 2026 (UTC); $0.042 from January 1, 2027.",
+    inputTokenCost: 0.021,
+  },
+  {
+    type: "decision",
     modelName: "jev-1.14",
     provider: "typesafe",
     description:
@@ -2851,6 +2907,14 @@ export const decisionModels: DecisionModel[] = [
     description:
       "Jev 1.13 through the TypeSafe decision protocol. Superseded by jev-1.14 at the same price. No limit on question count; a request must fit in 64K tokens, 32K per question.",
     inputTokenCost: 0.042,
+  },
+  {
+    type: "decision",
+    modelName: "jev-1.16",
+    provider: "openrouter",
+    description:
+      "Jev 1.16 through OpenRouter. Answers yes/no, choice, and score questions with calibrated probabilities. Introductory price of $0.021 per 1M input tokens through December 31, 2026 (UTC); $0.042 from January 1, 2027.",
+    inputTokenCost: 0.021,
   },
   {
     type: "decision",
@@ -2929,18 +2993,82 @@ export const decisionModels: DecisionModel[] = [
   },
   {
     type: "decision",
-    modelName: "liquid/d1.3-ultra",
+    modelName: "levanto/sage2",
     provider: "openrouter",
     description:
-      "d1.3-ultra, Liquid AI's most capable omnimodal decision model, through OpenRouter.",
+      "Sage 2, Levanto's decision model over text, through OpenRouter. Its route also lists $1 per 1M output tokens, which the cost shown here leaves out.",
+    inputTokenCost: 0.1,
+  },
+  {
+    type: "decision",
+    modelName: "langchain/raven-1:free",
+    provider: "openrouter",
+    description:
+      "raven-1, LangChain's model for scoring and labeling agent trajectories, through OpenRouter's free route.",
+    inputTokenCost: 0,
+  },
+  {
+    type: "decision",
+    modelName: "perplexity/guardian-1-decider",
+    provider: "openrouter",
+    description:
+      "Guardian 1 Decider, Perplexity's decision model for cybersecurity, through OpenRouter.",
+    inputTokenCost: 0.02,
+  },
+  {
+    type: "decision",
+    modelName: "nvidia/nemotron-3.5-decision-8b",
+    provider: "openrouter",
+    description:
+      "Nemotron 3.5 Decision 8B, NVIDIA's decision model over text, through OpenRouter.",
     inputTokenCost: 0.042,
   },
   {
     type: "decision",
-    modelName: "liquid/d1.2-ultra",
+    modelName: "nvidia/nemotron-3.5-decision-8b:free",
     provider: "openrouter",
     description:
-      "d1.2-ultra, a Liquid AI omnimodal decision model, through OpenRouter. Expires December 11, 2026; use liquid/d1.3-ultra.",
+      "Nemotron 3.5 Decision 8B through OpenRouter's free route.",
+    inputTokenCost: 0,
+  },
+  {
+    type: "decision",
+    modelName: "liquid/d1.3",
+    provider: "openrouter",
+    description:
+      "d1.3, Liquid AI's fast, cost-efficient omnimodal decision model, through OpenRouter.",
+    inputTokenCost: 0.02,
+  },
+  {
+    type: "decision",
+    modelName: "nace-ai/drex-max-v2",
+    provider: "openrouter",
+    description:
+      "Drex Max v2, Nace.AI's 27B multimodal decision model, through OpenRouter.",
+    inputTokenCost: 0.06,
+  },
+  {
+    type: "decision",
+    modelName: "cloudflare/clef-2",
+    provider: "openrouter",
+    description:
+      "Clef 2, Cloudflare's multimodal decision model, through OpenRouter.",
+    inputTokenCost: 0.24,
+  },
+  {
+    type: "decision",
+    modelName: "morph/prism",
+    provider: "openrouter",
+    description:
+      "Prism, Morph's AI-text detector, through OpenRouter. It answers one fixed yes/no question (was the text written by AI) and an optional choice of which provider wrote it.",
+    inputTokenCost: 0.042,
+  },
+  {
+    type: "decision",
+    modelName: "liquid/d1.3-ultra",
+    provider: "openrouter",
+    description:
+      "d1.3-ultra, Liquid AI's most capable omnimodal decision model, through OpenRouter.",
     inputTokenCost: 0.042,
   },
   {
@@ -2985,10 +3113,18 @@ export const decisionModels: DecisionModel[] = [
   },
   {
     type: "decision",
+    modelName: "google/gemini-decision-2",
+    provider: "openrouter",
+    description:
+      "Gemini Decision 2, Google's successor to Gemini Decision 1 for the Decisions API (text, images, audio, video, and files), through OpenRouter.",
+    inputTokenCost: 0.1,
+  },
+  {
+    type: "decision",
     modelName: "google/gemini-decision-1",
     provider: "openrouter",
     description:
-      "Gemini Decision 1, Google's model for the Decisions API, through OpenRouter.",
+      "Gemini Decision 1, Google's model for the Decisions API, through OpenRouter. Succeeded by google/gemini-decision-2.",
     inputTokenCost: 0.1,
   },
   {
@@ -2996,7 +3132,7 @@ export const decisionModels: DecisionModel[] = [
     modelName: "nace-ai/drex-max-finance",
     provider: "openrouter",
     description:
-      "Drex Max Finance, a finance-tuned version of Nace.AI's 27B Drex Max, through OpenRouter.",
+      "Drex Max Finance, a finance-tuned version of Nace.AI's 27B Drex Max, through OpenRouter. Expires December 19, 2026.",
     inputTokenCost: 0.06,
   },
   {
@@ -3044,7 +3180,7 @@ export const decisionModels: DecisionModel[] = [
     modelName: "nace-ai/drex-max",
     provider: "openrouter",
     description:
-      "Drex Max, Nace.AI's largest decision model and the successor to Drex v2.0, through OpenRouter.",
+      "Drex Max, Nace.AI's decision model, through OpenRouter. Expires December 19, 2026; use nace-ai/drex-max-v2.",
     inputTokenCost: 0.06,
   },
   {
@@ -3052,7 +3188,7 @@ export const decisionModels: DecisionModel[] = [
     modelName: "perplexity/pplx-decider-flash-v1.2",
     provider: "openrouter",
     description:
-      "Decider Flash V1.2, Perplexity's 4B decision model and the cheaper sibling of Decider V1.2, through OpenRouter.",
+      "Decider Flash V1.2, Perplexity's 4B decision model and the cheaper sibling of Decider V1.2, through OpenRouter. Expires December 28, 2026.",
     inputTokenCost: 0.01,
   },
   {
@@ -3089,27 +3225,11 @@ export const decisionModels: DecisionModel[] = [
   },
   {
     type: "decision",
-    modelName: "nace-ai/drex-v2.0",
-    provider: "openrouter",
-    description:
-      "Drex v2.0, Nace.AI's 35B mixture-of-experts decision model (3B active), through OpenRouter. Expires December 15, 2026.",
-    inputTokenCost: 0.06,
-  },
-  {
-    type: "decision",
     modelName: "microsoft/microsoft-decision-1",
     provider: "openrouter",
     description:
       "Microsoft-Decision-1, Microsoft's small model for fast decisions, through OpenRouter.",
     inputTokenCost: 0.042,
-  },
-  {
-    type: "decision",
-    modelName: "nace-ai/drex-v1.5",
-    provider: "openrouter",
-    description:
-      "Drex v1.5, a 9B decision model from Nace.AI, through OpenRouter. Expires December 15, 2026.",
-    inputTokenCost: 0.04,
   },
   {
     type: "decision",
@@ -3148,8 +3268,8 @@ export const decisionModels: DecisionModel[] = [
     modelName: "cloudflare/clef",
     provider: "openrouter",
     description:
-      "Clef, Cloudflare's open-source 27B multimodal decision model (Qwen3.8-27B), through OpenRouter.",
-    inputTokenCost: 0.24,
+      "Clef, Cloudflare's open-source 27B multimodal decision model (Qwen3.8-27B), through OpenRouter. OpenRouter lists $0.192 per 1M input tokens (DeepInfra); its Cloudflare and PrimeIntellect endpoints charge $0.24.",
+    inputTokenCost: 0.192,
   },
   {
     type: "decision",
