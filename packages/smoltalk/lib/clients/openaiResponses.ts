@@ -299,8 +299,8 @@ export class SmolOpenAiResponses extends BaseClient implements SmolClient {
     if (text !== "") {
       result.reasoning = text;
     }
-    // Notes kept apart from the answer do not go back, so neither does the
-    // reasoning that led to them.
+    // A record names only "message", the one `output` becomes, so it has no
+    // place for the reasoning that led to a note kept apart from the answer.
     const notesLeftOut = result.commentary !== undefined;
     const entries = responsesReasoningEntries(
       output,
@@ -477,6 +477,9 @@ export class SmolOpenAiResponses extends BaseClient implements SmolClient {
     }
     if (reply.commentary !== undefined) {
       result.commentary = reply.commentary;
+    }
+    if (reply.phase !== undefined) {
+      result.phase = reply.phase;
     }
     if (reply.logprobs !== undefined) {
       result.logprobs = reply.logprobs;
@@ -684,6 +687,9 @@ export class SmolOpenAiResponses extends BaseClient implements SmolClient {
     }
     if (reply.commentary !== undefined) {
       result.commentary = reply.commentary;
+    }
+    if (reply.phase !== undefined) {
+      result.phase = reply.phase;
     }
     if (reply.logprobs !== undefined) {
       result.logprobs = reply.logprobs;

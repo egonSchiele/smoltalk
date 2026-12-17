@@ -15,6 +15,7 @@ import {
   TextPart,
   TokenLogprob,
   ThinkingBlock,
+  MessagePhase,
   ReasoningRecord,
   TokenUsage,
   UserContentInput,
@@ -93,6 +94,8 @@ export function assistantMessage(
     toolCalls?: Array<any>;
     thinkingBlocks?: ThinkingBlock[];
     reasoning?: ReasoningRecord;
+    commentary?: string[];
+    phase?: MessagePhase;
     logprobs?: TokenLogprob[];
     rawData?: any;
     metadata?: MessageMetadata;

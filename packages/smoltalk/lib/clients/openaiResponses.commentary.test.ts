@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { userMessage } from "../classes/message/index.js";
+import { z } from "zod";
+import { assistantMessage, messageFromJSON, userMessage } from "../classes/message/index.js";
 import type { PromptResult, SmolConfig, StreamChunk } from "../types.js";
 import type { ResponsesText } from "../util/responsesText.js";
 import type { ResponsesOutputItem } from "./logprobs.js";
@@ -90,8 +91,8 @@ async function synced(client: SmolOpenAiResponses, reply: unknown): Promise<Prom
 }
 
 /** The part of a result these tests are about. */
-function textOf({ output, commentary, logprobs }: PromptResult): ResponsesText {
-  return { output, commentary, logprobs };
+function textOf({ output, commentary, phase, logprobs }: PromptResult): ResponsesText {
+  return { output, commentary, phase, logprobs };
 }
 
 describe.each(RESPONSES_TEXT_CASES)("a Responses reply: $name", ({ messages, expected }) => {
@@ -135,7 +136,10 @@ describe("a streamed Responses reply", () => {
       { type: "response.output_item.done", output_index: 1, item: call },
       finished([]),
     ]);
-    expect(textOf(result)).toEqual({ output: "I'm looking it up." });
+    expect(textOf(result)).toEqual({
+      output: "I'm looking it up.",
+      phase: "commentary",
+    });
     expect(result.toolCalls.map((toolCall) => toolCall.name)).toEqual(["add"]);
   });
 
@@ -145,7 +149,11 @@ describe("a streamed Responses reply", () => {
     const chunks = await chunksOf([unlabeled, ...rest, ...whole(answer, 1), finished([])]);
     expect(chunks.map((chunk) => chunk.type)).toEqual(["text", "text", "done"]);
     const result = await streamed([unlabeled, ...rest, ...whole(answer, 1), finished([])]);
-    expect(textOf(result)).toEqual({ output: "It is 26.", commentary: ["I'm looking it up."] });
+    expect(textOf(result)).toEqual({
+      output: "It is 26.",
+      commentary: ["I'm looking it up."],
+      phase: "final_answer",
+    });
   });
 
   it("keeps scores that only the text's own event has", async () => {
@@ -163,13 +171,17 @@ describe("a streamed Responses reply", () => {
     const result = await streamed([...finishedAs(whole(scored, 0), item), finished([])]);
     expect(textOf(result)).toEqual({
       output: "It is 26.",
+      phase: "final_answer",
       logprobs: [{ token: "It is 26.", logprob: -0.1 }],
     });
   });
 
   it("takes the text from a finished message that was not streamed", async () => {
     const [added, , , done] = whole(answer, 0);
-    expect(textOf(await streamed([added, done, finished([])]))).toEqual({ output: "It is 26." });
+    expect(textOf(await streamed([added, done, finished([])]))).toEqual({
+      output: "It is 26.",
+      phase: "final_answer",
+    });
   });
 
   it("keeps a label the finished message does not repeat", async () => {
@@ -179,12 +191,20 @@ describe("a streamed Responses reply", () => {
       ...whole(answer, 1),
       finished([]),
     ]);
-    expect(textOf(result)).toEqual({ output: "It is 26.", commentary: ["I'm looking it up."] });
+    expect(textOf(result)).toEqual({
+      output: "It is 26.",
+      commentary: ["I'm looking it up."],
+      phase: "final_answer",
+    });
   });
 
   it("keeps a message that is never finished when the next one starts", async () => {
     const result = await streamed([...writing(note, 0), ...whole(answer, 1), finished([])]);
-    expect(textOf(result)).toEqual({ output: "It is 26.", commentary: ["I'm looking it up."] });
+    expect(textOf(result)).toEqual({
+      output: "It is 26.",
+      commentary: ["I'm looking it up."],
+      phase: "final_answer",
+    });
   });
 
   it("keeps apart two messages written at the same time", async () => {
@@ -194,13 +214,18 @@ describe("a streamed Responses reply", () => {
     const chunks = await chunksOf(events);
     expect(chunks.map((chunk) => chunk.type)).toEqual(["commentary", "text", "done"]);
     const result = await streamed(events);
-    expect(textOf(result)).toEqual({ output: "It is 26.", commentary: ["I'm looking it up."] });
+    expect(textOf(result)).toEqual({
+      output: "It is 26.",
+      commentary: ["I'm looking it up."],
+      phase: "final_answer",
+    });
   });
 
   it("counts a message once when its end is sent twice", async () => {
     const events = whole(answer, 0);
     expect(textOf(await streamed([...events, events.at(-1), finished([])]))).toEqual({
       output: "It is 26.",
+      phase: "final_answer",
     });
   });
 
@@ -217,13 +242,98 @@ describe("a streamed Responses reply", () => {
 
   it("keeps the part of the answer that came before a cut-off", async () => {
     const result = await streamed([...whole(note, 0), ...writing(answer, 1), cutOff]);
-    expect(textOf(result)).toEqual({ output: "It is 26.", commentary: ["I'm looking it up."] });
+    expect(textOf(result)).toEqual({
+      output: "It is 26.",
+      commentary: ["I'm looking it up."],
+      phase: "final_answer",
+    });
     expect(result.stopReason).toBe("length");
   });
 
   it("gives a note that was cut off as the output, once", async () => {
     const result = await streamed([...writing(note, 0), cutOff]);
-    expect(textOf(result)).toEqual({ output: "I'm looking it up." });
+    expect(textOf(result)).toEqual({
+      output: "I'm looking it up.",
+      phase: "commentary",
+    });
     expect(result.stopReason).toBe("length");
+  });
+});
+
+describe("a reply with notes, sent back on the next request", () => {
+  const note = messageItem("I'm looking it up.", { phase: "commentary" });
+  const answer = messageItem("It is 26.", { phase: "final_answer" });
+  const call = { type: "function_call", id: "fc_1", call_id: "call_1", name: "add", arguments: "{}" };
+
+  /** What the next request sends for the reply `output`, after the message
+   *  was saved and loaded. */
+  async function sentBack(output: any[]): Promise<any[]> {
+    const client = new SmolOpenAiResponses(CONFIG);
+    const result = await synced(client, { status: "completed", output, usage });
+    const reply = assistantMessage(result.output, {
+      commentary: result.commentary,
+      phase: result.phase,
+      toolCalls: result.toolCalls,
+    });
+    const loaded = messageFromJSON(JSON.parse(JSON.stringify(reply)));
+    return (client as any).buildRequest({ ...CONFIG, messages: [loaded] }).input;
+  }
+
+  const sent = (content: string, phase?: string) => ({
+    type: "message",
+    role: "assistant",
+    content,
+    ...(phase === undefined ? {} : { phase }),
+  });
+
+  it("has each note and the answer as messages of their own, labeled", async () => {
+    expect(await sentBack([note, note, answer])).toEqual([
+      sent("I'm looking it up.", "commentary"),
+      sent("I'm looking it up.", "commentary"),
+      sent("It is 26.", "final_answer"),
+    ]);
+  });
+
+  it("labels a note beside a function call", async () => {
+    const [message, functionCall] = await sentBack([note, call]);
+    expect(message).toEqual(sent("I'm looking it up.", "commentary"));
+    expect(functionCall.type).toBe("function_call");
+  });
+
+  it("sends no label when the model gave none", async () => {
+    expect(await sentBack([messageItem("It is 26.")])).toEqual([sent("It is 26.")]);
+  });
+
+  it("keeps the notes and labels when smoltalk asks for a reply again", async () => {
+    const replies = ['{"n":"bad"}', '{"n":26}'].map((text) => [
+      note,
+      messageItem(text, { phase: "final_answer" }),
+    ]);
+    const client = new SmolOpenAiResponses(CONFIG);
+    const requests: any[] = [];
+    (client as any).client.responses.create = async (request: any) => {
+      requests.push(request);
+      return { status: "completed", output: replies[requests.length - 1], usage };
+    };
+    const result = await client.textSync({
+      ...CONFIG,
+      responseFormat: z.object({ n: z.number() }),
+      responseFormatOptions: { strict: true, numRetries: 2 },
+    });
+
+    expect(result.success && result.value.output).toEqual({ n: 26 });
+    expect(requests).toHaveLength(2);
+    expect(requests[1].input.slice(1, 3)).toEqual([
+      sent("I'm looking it up.", "commentary"),
+      sent('{"n":"bad"}', "final_answer"),
+    ]);
+  });
+
+  it("sends other providers the answer alone", () => {
+    const reply = assistantMessage("It is 26.", { commentary: ["One."], phase: "final_answer" });
+    expect(reply.toOpenAIMessage()).toEqual(assistantMessage("It is 26.").toOpenAIMessage());
+    expect(reply.toAnthropicMessage()).toEqual(assistantMessage("It is 26.").toAnthropicMessage());
+    expect(reply.toGoogleMessage()).toEqual(assistantMessage("It is 26.").toGoogleMessage());
+    expect(reply.toOllamaMessage()).toEqual(assistantMessage("It is 26.").toOllamaMessage());
   });
 });

@@ -563,7 +563,7 @@ export class BaseClient implements SmolClient {
         );
       }
 
-      const { output } = result.value;
+      const { output, commentary, phase } = result.value;
       if (
         output !== null &&
         promptConfig.responseFormat &&
@@ -607,7 +607,7 @@ export class BaseClient implements SmolClient {
 
           const retryMessages = [
             ...promptConfig.messages,
-            assistantMessage(output),
+            assistantMessage(output, { commentary, phase }),
             failedValidationMessage(errorMessage),
           ];
 
