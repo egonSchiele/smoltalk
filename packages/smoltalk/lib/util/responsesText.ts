@@ -9,7 +9,6 @@ import {
   type ResponsesOutputPart,
 } from "../clients/logprobs.js";
 import type { StreamChunk, TokenLogprob } from "../types.js";
-import { joinReasoningTexts } from "./reasoning.js";
 
 /** The text fields of a `PromptResult`. */
 export type ResponsesText = {
@@ -38,7 +37,7 @@ export function responsesText(output: ResponsesOutputItem[]): ResponsesText {
   const answer = messages.filter((item) => !isCommentary(item));
   if (answer.length === 0) {
     return {
-      output: joinReasoningTexts(notes.map(textOf)) || null,
+      output: notes.map(textOf).join("\n\n") || null,
       logprobs: responsesOutputLogprobs(notes),
     };
   }
@@ -61,8 +60,9 @@ export type StreamedMessages = {
   /** Adds a piece of text, and gives the chunk to send for it. */
   addText: (event: Position & { delta: string }) => StreamChunk;
   addScores: (event: Position & { logprobs?: OpenAILogprob[] }) => void;
-  /** A message is finished: its label, if it has one now. */
-  finish: (event: Position & { item: ResponsesOutputItem }) => void;
+  /** A message is finished: its label, if it has one now. Gives the
+   *  message as collected. */
+  finish: (event: Position & { item: ResponsesOutputItem }) => ResponsesOutputItem;
   /** Every message so far, in order, unfinished ones too. */
   all: () => ResponsesOutputItem[];
 };
@@ -102,6 +102,7 @@ export function streamedMessages(): StreamedMessages {
       if (textOf(message) === "") {
         message.content = event.item.content;
       }
+      return message;
     },
     all: () => Object.values(messages),
   };

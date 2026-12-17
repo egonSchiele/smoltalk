@@ -261,7 +261,9 @@ export type PromptResult = {
   output: string | null;
   /** Progress notes the model wrote before its answer, in order, as it
    *  wrote them: with a `responseFormat` each may be JSON too. Set only when
-   *  `output` leaves them out. OpenAI's Responses API only. */
+   *  `output` leaves them out. An assistant message has no field for them,
+   *  so a message made from `output` does not send them back to the model.
+   *  OpenAI's Responses API only. */
   commentary?: string[];
   toolCalls: ToolCall[];
   thinkingBlocks?: ThinkingBlock[];

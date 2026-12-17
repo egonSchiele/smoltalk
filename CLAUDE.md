@@ -159,7 +159,9 @@ the `call_id` of the function call directly after it, or `"message"`, and
 goes back just before that item. An item with no `encrypted_content` is not
 kept, because an item sent back by id alone fails when the conversation is
 not stored. An item followed by anything else, such as a hosted web search,
-is not kept either. An item whose function call is gone from the message
+is not kept either. Nor is an item that led to a progress note, when the
+reply also has an answer: the note is then in `commentary`, which does not go
+back. An item whose function call is gone from the message
 is dropped, because the API refuses a reasoning item sent on its own.
 A reasoning model missing from the registry, or whose entry has no
 `reasoning` field, never asks for the encrypted items, so its reasoning

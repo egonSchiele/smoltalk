@@ -27,7 +27,7 @@ import type {
 } from "openai/resources/responses/responses.js";
 import { Model } from "../model.js";
 import { responsesReasoningEntries, responsesReasoningText } from "../util/reasoning.js";
-import { responsesText, streamedMessages } from "../util/responsesText.js";
+import { isCommentary, responsesText, streamedMessages } from "../util/responsesText.js";
 import {
   SmolContentPolicyError,
   SmolContextWindowExceededError,
@@ -299,7 +299,13 @@ export class SmolOpenAiResponses extends BaseClient implements SmolClient {
     if (text !== "") {
       result.reasoning = text;
     }
-    const entries = responsesReasoningEntries(output);
+    // Notes kept apart from the answer do not go back, so neither does the
+    // reasoning that led to them.
+    const notesLeftOut = result.commentary !== undefined;
+    const entries = responsesReasoningEntries(
+      output,
+      (message) => notesLeftOut && isCommentary(message),
+    );
     const target = this.replayTarget(config);
     if (entries.length === 0 || target === undefined) {
       return;
@@ -586,9 +592,10 @@ export class SmolOpenAiResponses extends BaseClient implements SmolClient {
         }
 
         case "response.output_item.done": {
-          outputItems.push(event.item);
           if (event.item.type === "message") {
-            messages.finish({ ...event, item: event.item });
+            outputItems.push(messages.finish({ ...event, item: event.item }));
+          } else {
+            outputItems.push(event.item);
           }
           if (event.item.type === "function_call") {
             const entry = functionCalls.get(event.item.id!);
@@ -631,7 +638,12 @@ export class SmolOpenAiResponses extends BaseClient implements SmolClient {
 
     this.logger.debug("Streaming response completed from OpenAI Responses API");
     const reply = responsesText(messages.all());
-    this.statelogClient?.promptResponse({ content: reply.output, usage, cost });
+    this.statelogClient?.promptResponse({
+      content: reply.output,
+      commentary: reply.commentary,
+      usage,
+      cost,
+    });
 
     const toolCalls: ToolCall[] = [];
     for (const fc of functionCalls.values()) {
