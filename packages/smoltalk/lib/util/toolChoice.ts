@@ -8,7 +8,7 @@ import type { TextModel } from "../models.js";
  *  call one, and `{ tool }` makes it call that one. */
 export type ToolChoice = "auto" | "none" | "required" | { tool: string };
 
-function isForced(choice: ToolChoice | undefined): boolean {
+export function isForced(choice: ToolChoice | undefined): boolean {
   return choice === "required" || typeof choice === "object";
 }
 

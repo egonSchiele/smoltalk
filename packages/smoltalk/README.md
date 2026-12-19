@@ -207,7 +207,7 @@ Two provider notes:
 | `responseFormatOptions` | `object` | Fine-grained control over structured output (see below). |
 | `maxTokens` | `number` | Maximum number of output tokens to generate. |
 | `temperature` | `number` | Sampling temperature (0–2). Left out, with a warning, for a model that refuses one. |
-| `toolChoice` | `"auto" \| "none" \| "required" \| { tool: string }` | Whether the model may, must or must not call a tool. A model that refuses a forced call returns a failure before anything is sent. Ollama honours only `"none"`. |
+| `toolChoice` | `"auto" \| "none" \| "required" \| { tool: string }` | Whether the model may, must or must not call a tool. A model that refuses a forced call returns a failure before anything is sent. Ollama honours only `"none"`; the llama.cpp and WebLLM plugins ignore it. |
 | `parallelToolCalls` | `boolean` | Whether to allow the model to call multiple tools in parallel. OpenAI only. |
 | `stream` | `boolean` | If `true`, returns an `AsyncGenerator<StreamChunk>` instead of a `Promise`. |
 | `thinking` | `{ enabled, budgetTokens? }` | Enable extended thinking / thought signatures (Anthropic and Google). |
@@ -217,7 +217,7 @@ Two provider notes:
 | `logprobs` | `{ top?: number }` | Return each generated token's log probability on `result.logprobs`, with `top` alternatives per token. OpenAI only; other providers ignore it. |
 | `maxMessages` | `number` | If the message list exceeds this count, returns a failure instead of calling the API. |
 | `abortSignal` | `AbortSignal` | Cancel an in-flight request. |
-| `timeoutMs` | `number` | The longest the call may take from start to finish, retries and streaming included. Past it the call throws a `SmolTimeoutError`. |
+| `timeoutMs` | `number` | The longest the call may take from start to finish, retries and streaming included. Past it the call throws a `SmolTimeoutError`. (An abort is a failure, or a `timeout` chunk in a stream.) |
 | `maxRetries` | `number` | How many times the provider's SDK sends a failed request again. Unset, each SDK has its own default. |
 | `toolLoopDetection` | `ToolLoopDetection` | Detect and break tool-call loops. See below. |
 | `rawAttributes` | `Record<string, any>` | Request fields smoltalk has no option for, such as `{ top_k: 5 }`. Fields smoltalk builds itself (the model, messages, tools, token cap) are left out with a warning. For Gemini, put them under `config`. |

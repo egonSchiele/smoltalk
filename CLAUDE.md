@@ -282,7 +282,10 @@ can stop (`canDisable`), and each client turns reasoning off its own way.
 
 **`toolChoice`** is checked in `BaseClient` before anything is sent: a forced
 choice fails for a tool the call does not have, and for a model the registry
-marks `forcedToolUse: false` (Opus 5.5, Sonnet 5.5, Fable 5.1 and 5.2). Loop
+marks `forcedToolUse: false` (Opus 5.5, Sonnet 5.5, Fable 5.1 and 5.2). The
+Anthropic client adds its own case in `toolChoiceProblem`: a model that
+thinks on a budget (Haiku 4.5 and older) refuses a forced call while thinking
+is on. Loop
 detection drops a forced choice, which would keep the loop going. The second
 half of a tools-plus-schema call never forces a tool. `lib/util/toolChoice.ts`
 holds each provider's form.

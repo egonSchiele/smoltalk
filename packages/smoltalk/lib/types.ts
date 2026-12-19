@@ -131,8 +131,10 @@ export type SmolConfig = {
 
   /** Whether the model may, must or must not call a tool. Defaults to the
    *  provider's own choice, which is `"auto"`. Some Claude models refuse to
-   *  be made to call one, and the call then fails before it is sent. Ollama
-   *  cannot be made to either, so it treats a forced choice as `"auto"`. */
+   *  be made to call one, as does an older one with thinking on, and the call
+   *  then fails before it is sent. Ollama cannot be made to either, so it
+   *  treats a forced choice as `"auto"`. The llama.cpp and WebLLM plugins do
+   *  not read this option. */
   toolChoice?: ToolChoice;
 
   /** OpenRouter-only request options. Other providers ignore them. */
@@ -389,6 +391,9 @@ export type StreamChunk =
   | { type: "web_search"; query: string }
   | { type: "done"; result: PromptResult }
   | { type: "error"; error: string }
+  /** The caller's `abortSignal` fired, whatever fired it. Despite the name,
+   *  this is not what `timeoutMs` gives: a call that passes it throws a
+   *  `SmolTimeoutError`, so that a caller can retry one and not the other. */
   | { type: "timeout"; error: string };
 
 export interface SmolClient {

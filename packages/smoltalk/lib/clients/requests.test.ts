@@ -244,6 +244,11 @@ describe("toolChoice", () => {
     ["a model that refuses a forced call", { toolChoice: "required" }, "cannot be made to call a tool"],
     ["a tool the call does not have", { toolChoice: { tool: "write" } }, "not one of the call's tools"],
     ["no tools at all", { tools: [], toolChoice: "required" }, "has no tools"],
+    [
+      "an older model that is thinking",
+      { model: "claude-haiku-4-5", reasoningEffort: "high", toolChoice: "required" },
+      "while it thinks",
+    ],
   ] as const)("fails before sending for %s", async (_what, config, error) => {
     const { fetch, requests } = jsonFetch(() => ({ body: REPLIES.anthropic }));
     vi.stubGlobal("fetch", fetch);

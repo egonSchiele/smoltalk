@@ -124,6 +124,12 @@ export class BaseClient implements SmolClient {
     return entry !== undefined && isTextModel(entry) ? entry : undefined;
   }
 
+  /** Why this call's `toolChoice` cannot be sent, or undefined when it can.
+   *  A client adds what only its provider refuses. */
+  protected toolChoiceProblem(config: SmolConfig): string | undefined {
+    return toolChoiceProblem(config, this.textModelEntry(config));
+  }
+
   /** The request fields this client builds from the caller's options, which
    *  `rawAttributes` therefore cannot set. */
   protected ownedRequestKeys(): string[] {
@@ -417,7 +423,7 @@ export class BaseClient implements SmolClient {
       return failure(hostedError);
     }
 
-    const choiceProblem = toolChoiceProblem(promptConfig, this.textModelEntry(promptConfig));
+    const choiceProblem = this.toolChoiceProblem(promptConfig);
     if (choiceProblem) {
       return failure(choiceProblem);
     }
@@ -815,7 +821,7 @@ export class BaseClient implements SmolClient {
       return;
     }
 
-    const choiceProblem = toolChoiceProblem(config, this.textModelEntry(config));
+    const choiceProblem = this.toolChoiceProblem(config);
     if (choiceProblem) {
       yield { type: "error", error: choiceProblem };
       return;

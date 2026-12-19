@@ -48,7 +48,7 @@ import { Model } from "../model.js";
 import { createAnthropicClient } from "../util/anthropicClient.js";
 import { sdkOptions } from "../util/callerOptions.js";
 import type { ReasoningEffort } from "../util/effort.js";
-import { anthropicToolChoice } from "../util/toolChoice.js";
+import { anthropicToolChoice, isForced } from "../util/toolChoice.js";
 import type { ToolChange } from "../classes/message/toolChange.js";
 import type { ToolSpec } from "../types.js";
 import {
@@ -721,6 +721,21 @@ export class SmolAnthropic extends BaseClient implements SmolClient {
       throw providerError(error.message, http);
     }
     throw error;
+  }
+
+  /** Anthropic refuses a forced tool call on a request with a thinking
+   *  budget: "Thinking may not be enabled when tool_choice forces tool use."
+   *  The adaptive models take one while they think (checked 2026-12-19 on
+   *  Haiku 4.5, Sonnet 4.6 and Haiku 5.5). */
+  protected override toolChoiceProblem(config: SmolConfig): string | undefined {
+    const problem = super.toolChoiceProblem(config);
+    if (problem !== undefined || !isForced(config.toolChoice)) {
+      return problem;
+    }
+    if (this.resolveThinking(config).thinking?.type !== "enabled") {
+      return undefined;
+    }
+    return `${this.getModel()} cannot be made to call a tool while it thinks. Leave out thinking and reasoningEffort, or use toolChoice "auto".`;
   }
 
   /** The caller's own `anthropic-beta` values. A request that sets the header
