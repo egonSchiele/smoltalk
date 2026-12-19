@@ -294,8 +294,10 @@ do not know.
   `stopReason` is `"content_filter"`, on every provider that has them.
   `textWithRetry` returns such a reply unchecked even in strict mode, since
   asking again for JSON does not change the answer, so a strict caller must
-  check `stopReason` before reading `output` as its schema. A prompt Google
-  blocks has no reply, so it throws `SmolContentPolicyError`.
+  check `stopReason` before reading `output` as its schema. Only a reply with
+  text counts: a filter that left none (Gemini's `RECITATION`) fails a strict
+  call as any empty reply does. A prompt Google blocks has no reply, so it
+  throws `SmolContentPolicyError`.
 - **Usage** covers every request a call made, strict retries included
   (`combinedSpend`). `reasoningTokens` is part of `outputTokens`, not added to
   it. OpenAI's cache writes are `cacheCreationInputTokens`, billed above the
@@ -307,8 +309,10 @@ do not know.
 
 ## Reading a stream
 
-Every client reads its provider's stream through `BaseClient.readStream`, and
-says which event finishes a reply. The reader holds the rules for all of them,
+Every client that talks to a server reads its provider's stream through
+`BaseClient.readStream`, and says which event finishes a reply. (The WebLLM
+and llama.cpp plugins run the model in the process and have no connection to
+lose.) The reader holds the rules for all of them,
 so a fix cannot reach only one client:
 
 - A provider error partway through is thrown as a `SmolError`, mapped by the
@@ -316,6 +320,10 @@ so a fix cannot reach only one client:
 - An abort is thrown as an abort. The OpenAI and Anthropic SDKs end their
   streams quietly when the signal fires. `textStream` turns it into a
   `timeout` chunk and `textSync` into the failure "Request was aborted".
+- A connection that breaks partway makes the transport throw (`terminated`).
+  The message is kept. Anthropic's SDK replaces it with "Connection error.",
+  so its client says `isLostConnection` and the reader throws
+  `STREAM_ENDED_EARLY` instead.
 - A stream that ends with no finish event throws `STREAM_ENDED_EARLY`, whose
   "stream ended" lets Agency retry it as a dropped connection.
   `openai-compat` returns false from `alwaysSendsFinish()`, because an
@@ -327,7 +335,7 @@ replies there, not in one client's tests.
 
 **Tool arguments that are not a JSON object** (a call cut off partway) leave
 `ToolCall.arguments` as `{}` and put the text in `ToolCall.invalidArguments`.
-A caller must not run such a call. Blank text is a call with no arguments.
+A caller must not run such a call. Blank text, or `null`, is a call with no arguments.
 Copy a call with `withArguments`, which keeps everything else it carries.
 
 ## Tools plus a response format

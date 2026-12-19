@@ -23,13 +23,16 @@ export type ToolCallOptions = {
 
 /** The arguments in a provider's JSON text, or undefined when the text is not
  *  a JSON object. No text means no arguments: that is how a stream sends a
- *  call to a tool that takes none. */
+ *  call to a tool that takes none. Some servers send `null` for the same. */
 function parseArguments(text: string): Record<string, any> | undefined {
   if (text.trim() === "") {
     return {};
   }
   try {
     const parsed = JSON.parse(text);
+    if (parsed === null) {
+      return {};
+    }
     const isObject = typeof parsed === "object" && parsed !== null && !Array.isArray(parsed);
     return isObject ? parsed : undefined;
   } catch {

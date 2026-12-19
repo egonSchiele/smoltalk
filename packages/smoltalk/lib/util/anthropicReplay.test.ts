@@ -86,4 +86,16 @@ describe("replayAnthropicContent", () => {
     });
     expect(replay).toEqual({ blocks: content });
   });
+
+  it("keeps the search a paused turn ends on", () => {
+    const search = { type: "server_tool_use", id: "srvtoolu_1", name: "web_search", input: { query: "q" } };
+    const content = [{ type: "thinking", thinking: "t", signature: "s" }, search];
+    const replay = replayAnthropicContent({
+      record: { format: "anthropicContent", provider: target.provider, model: target.model, anthropicContent: content },
+      target,
+      toolCalls: [],
+      text: "",
+    });
+    expect(replay).toEqual({ blocks: content });
+  });
 });

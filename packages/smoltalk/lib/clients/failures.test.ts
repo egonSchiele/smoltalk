@@ -139,6 +139,18 @@ describe("refusals", () => {
   });
 });
 
+it("google: a filter that left no text fails a strict call, as an empty reply does", async () => {
+  const body = { candidates: [{ finishReason: "RECITATION", content: { parts: [] } }] };
+  vi.stubGlobal("fetch", jsonFetch(() => ({ body })).fetch);
+  const result = textSync({
+    ...configOf("google"),
+    messages: [userMessage("hi")],
+    responseFormat: z.object({ a: z.string() }),
+    responseFormatOptions: { strict: true },
+  });
+  await expect(result).rejects.toThrow("Output did not match expected format");
+});
+
 describe("strict replies", () => {
   const reply = (content: string) => ({
     body: {

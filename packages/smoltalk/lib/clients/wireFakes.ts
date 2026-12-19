@@ -12,9 +12,13 @@ export type ReplyStep =
   | { tool: string; args: string; id?: string };
 
 /** How a streamed reply ends: as it should, at the token limit, with the
- *  connection closing early, with the connection left open, or with an error
- *  from the provider partway through. */
-export type StreamEnd = "finished" | "limit" | "dropped" | "open" | "error";
+ *  connection closing early, with the connection breaking so that reading it
+ *  throws, with the connection left open, or with an error from the provider
+ *  partway through. */
+export type StreamEnd = "finished" | "limit" | "dropped" | "broken" | "open" | "error";
+
+/** What fetch throws when a connection breaks partway through a body. */
+export const BROKEN_CONNECTION = "terminated";
 
 export type Wire = {
   name: string;
@@ -175,11 +179,28 @@ export const WIRES: Wire[] = [
 ];
 
 /** A fetch that answers every request with one streamed body. With
- *  `end: "open"` the body stays open until the request is aborted. */
+ *  `end: "open"` the body stays open until the request is aborted. With
+ *  `end: "broken"` reading past the body throws, as a lost connection does. */
 export function streamingFetch(body: string, end: StreamEnd): typeof fetch {
   return async (_url, init) => {
+    let sent = false;
     const stream = new ReadableStream({
+      pull(controller) {
+        if (end !== "broken") {
+          return;
+        }
+        // An error raised with the body still queued would discard it.
+        if (sent) {
+          controller.error(new TypeError(BROKEN_CONNECTION));
+          return;
+        }
+        sent = true;
+        controller.enqueue(new TextEncoder().encode(body));
+      },
       start(controller) {
+        if (end === "broken") {
+          return;
+        }
         controller.enqueue(new TextEncoder().encode(body));
         if (end !== "open") {
           controller.close();
