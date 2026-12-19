@@ -240,12 +240,47 @@ The rules:
   thinking blocks when the provider did not set it, on both the sync and the
   stream path.
 - **`rawAttributes` still wins.** `rawAttributes: { reasoning: … }` replaces
-  the whole `reasoning` object, effort included.
+  the whole `reasoning` object, effort included. It is the one field smoltalk
+  builds that a raw attribute may replace.
 - **A summary is not guaranteed.** OpenAI sometimes sends an empty one, more
   often when the model thinks only briefly: 2 of 8 tries for the same
   request in the live test, and every try for `gpt-5-mini` on a one-line
   riddle. OpenAI may also refuse the request from an organization it has not
   verified. The option is off by default for that reason.
+
+## What goes in a request
+
+**System messages on the Responses API** go in `input` as `developer` messages,
+in their place. The ones that open a chat then start every request the same
+way, which is what OpenAI caches. GPT-6.2 and later read `instructions` after
+`input`, and never cache them (`instructionsAfterInput` in the registry), so
+for those models a system message pushed partway through the chat goes in
+`instructions`: removing it on a later turn then leaves the earlier turns
+cached. Measured 2026-12-18 over five turns with one system message that
+changed every turn, as the share of input read from cache on turns 2 to 5:
+
+| Layout | gpt-6.2-sol | gpt-5.6-sol |
+|---|---|---|
+| Everything in `instructions` (before) | 0% | 0% |
+| Opening in `input`, later in `instructions` | 74% | 0% |
+| All in `input`, in place | 72%, and the history is never cached | 70% |
+
+Set `instructionsAfterInput` on every new model from GPT-6.2 on.
+
+**`rawAttributes`** is for fields smoltalk has no option for. Each client names
+the fields it builds in `ownedRequestKeys()`, and a raw attribute with one of
+those names is left out with a warning. Where one field holds both
+(Gemini's `config`, Ollama's `options`, the Responses API's `text` and
+`include`), the caller's part is merged under the client's. `temperature` and
+`tool_choice` pass: Agency and the MLX client set them this way.
+
+**`reasoningEffort`** is turned into a level the model has once, in
+`BaseClient.normalizeEffort`, from the registry's `levels`. A model with none
+listed gets at most `high`, so clients and older plugins never see a level they
+do not know.
+
+**`headers`** go on every request, and can never replace the credential
+(`callerHeaders`).
 
 ## Errors, refusals and usage
 

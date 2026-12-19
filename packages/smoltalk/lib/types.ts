@@ -11,6 +11,8 @@ import { Result } from "./types/result.js";
 import { TokenUsage, addTokenUsage } from "./types/tokenUsage.js";
 import { CostEstimate, addCosts } from "./types/costEstimate.js";
 import { StopReason } from "./types/stopReason.js";
+import type { ReasoningEffort } from "./util/effort.js";
+export type { ReasoningEffort } from "./util/effort.js";
 export * from "./types/costEstimate.js";
 export * from "./types/tokenUsage.js";
 export * from "./types/stopReason.js";
@@ -93,14 +95,6 @@ export type SmolConfig = {
     apiKey: string;
   }>;
 
-  /** Lifecycle hooks called at various points during execution. */
-  hooks?: Partial<{
-    onStart: (config: SmolConfig) => void;
-    onToolCall: (toolCall: ToolCall) => void;
-    onEnd: (result: PromptResult) => void;
-    onError: (error: Error) => void;
-  }>;
-
   /** Arbitrary metadata passed to custom model providers. */
   metadata?: Record<string, any>;
 
@@ -139,13 +133,11 @@ export type SmolConfig = {
   /** Maximum number of tokens the model can generate in its response. */
   maxTokens?: number;
 
-  /** Sampling temperature (0-2). (OpenAI only) */
+  /** Sampling temperature (0-2). Left out, with a warning, for a model the
+   *  registry says refuses one. */
   temperature?: number;
 
-  /** Number of alternative completions to generate. */
-  numSuggestions?: number;
-
-  /** Whether the model can call multiple tools in a single turn. (OpenAI Responses API only) */
+  /** Whether the model can call multiple tools in a single turn. (OpenAI only, both APIs) */
   parallelToolCalls?: boolean;
 
   /** A Zod schema to constrain the model's output to structured JSON matching the schema. */
@@ -165,8 +157,9 @@ export type SmolConfig = {
     enabled?: boolean;
   };
 
-  /** Provider-agnostic reasoning effort level. */
-  reasoningEffort?: "low" | "medium" | "high";
+  /** Provider-agnostic reasoning effort level. A level the model does not
+   *  have becomes the nearest one it has. */
+  reasoningEffort?: ReasoningEffort;
 
   /** Ask the provider for a summary of the model's reasoning, returned in
    *  `PromptResult.reasoning`. Ignored by providers that cannot return one.
@@ -196,8 +189,14 @@ export type SmolConfig = {
     separateFromTools: boolean;
   }>;
 
-  /** Arbitrary provider-specific attributes passed directly to the underlying API call. */
+  /** Provider-specific request fields smoltalk has no option for, such as
+   *  `top_k`. A field smoltalk builds itself, such as the model or the
+   *  messages, is left out with a warning. */
   rawAttributes?: Record<string, any>;
+
+  /** Extra HTTP headers for the provider, such as a gateway's. They cannot
+   *  replace the credential, which comes from `apiKey`. */
+  headers?: Record<string, string>;
 
   /** If set, returns a failure when the number of messages exceeds this limit. */
   maxMessages?: number;

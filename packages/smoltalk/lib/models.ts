@@ -115,6 +115,10 @@ export type TextModel = BaseModel & {
   maxBytes?: number;
   structuredOutput?: boolean;
   temperatureSupported?: boolean;
+  /** The Responses API puts `instructions` after `input` for this model, and
+   *  never caches them (GPT-6.2 and later). See
+   *  `SmolOpenAiResponses.convertMessages`. */
+  instructionsAfterInput?: boolean;
   /** Pricing that applies above a context-size threshold (e.g. Gemini >200k). */
   longContext?: {
     thresholdTokens: number;
@@ -1193,12 +1197,13 @@ export const textModels = [
     openWeights: false,
     structuredOutput: true,
     temperatureSupported: false,
+    instructionsAfterInput: true,
     provider: "openai-responses",
   },
   {
     type: "text",
     modelName: "gpt-6.2-astra",
-    description: "GPT-6.2 Astra (released 2026-11-17) for demanding reasoning and coding tasks. Superseded by gpt-6.3-astra at the same price; not deprecated. 1M context window (maximum input 922K tokens). Standard pricing for ≤272K input tokens; prompts above that are billed at 2x input/cache and 1.5x output for the whole request. Cache writes are priced at the 30-minute tier ($10/1M); 12-hour writes are $20/1M. Reasoning effort `none` is rejected; OpenAI recommends starting at `medium` but does not publish the full level list. Omit temperature, top_p and logprobs. No Flex processing. Cataloged under openai-responses because tool calling requires the Responses API (Chat Completions works only without tools). Knowledge cutoff: May 2026.",
+    description: "GPT-6.2 Astra (released 2026-11-17) for demanding reasoning and coding tasks. Superseded by gpt-6.3-astra at the same price; not deprecated. 1M context window (maximum input 922K tokens). Standard pricing for ≤272K input tokens; prompts above that are billed at 2x input/cache and 1.5x output for the whole request. Cache writes are priced at the 30-minute tier ($10/1M); 12-hour writes are $20/1M. Reasoning effort `none` is rejected; OpenAI recommends starting at `medium`. Levels checked against the API 2026-12-18. Omit temperature, top_p and logprobs. No Flex processing. Cataloged under openai-responses because tool calling requires the Responses API (Chat Completions works only without tools). Knowledge cutoff: May 2026.",
     maxInputTokens: 922000,
     maxOutputTokens: 128000,
     inputTokenCost: 8,
@@ -1214,6 +1219,7 @@ export const textModels = [
       thresholdTokens: 272000,
     },
     reasoning: {
+      levels: ["low", "medium", "high", "xhigh", "max"],
       canDisable: false,
       outputsThinking: false,
       outputsSignatures: false,
@@ -1229,12 +1235,13 @@ export const textModels = [
     openWeights: false,
     structuredOutput: true,
     temperatureSupported: false,
+    instructionsAfterInput: true,
     provider: "openai-responses",
   },
   {
     type: "text",
     modelName: "gpt-6.2-sol",
-    description: "GPT-6.2 Sol (released 2026-11-17) for everyday coding and agent workflows. 1M context window (maximum input 922K tokens). Standard pricing for ≤272K input tokens; prompts above that are billed at 2x input/cache and 1.5x output for the whole request. Cache writes are priced at the 30-minute tier ($2.50/1M); 12-hour writes are $5/1M. Reasoning effort `none` is rejected; OpenAI recommends starting at `medium` but does not publish the full level list. Omit temperature, top_p and logprobs. No Flex processing. Cataloged under openai-responses because tool calling requires the Responses API (Chat Completions works only without tools). Knowledge cutoff: June 2026.",
+    description: "GPT-6.2 Sol (released 2026-11-17) for everyday coding and agent workflows. 1M context window (maximum input 922K tokens). Standard pricing for ≤272K input tokens; prompts above that are billed at 2x input/cache and 1.5x output for the whole request. Cache writes are priced at the 30-minute tier ($2.50/1M); 12-hour writes are $5/1M. Reasoning effort `none` is rejected; OpenAI recommends starting at `medium`. Levels checked against the API 2026-12-18. Omit temperature, top_p and logprobs. No Flex processing. Cataloged under openai-responses because tool calling requires the Responses API (Chat Completions works only without tools). Knowledge cutoff: June 2026.",
     maxInputTokens: 922000,
     maxOutputTokens: 128000,
     inputTokenCost: 2,
@@ -1250,6 +1257,7 @@ export const textModels = [
       thresholdTokens: 272000,
     },
     reasoning: {
+      levels: ["low", "medium", "high", "xhigh", "max"],
       canDisable: false,
       outputsThinking: false,
       outputsSignatures: false,
@@ -1265,6 +1273,7 @@ export const textModels = [
     openWeights: false,
     structuredOutput: true,
     temperatureSupported: false,
+    instructionsAfterInput: true,
     provider: "openai-responses",
   },
   {

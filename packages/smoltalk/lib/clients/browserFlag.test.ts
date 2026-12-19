@@ -33,12 +33,12 @@ describe("dangerouslyAllowBrowser", () => {
 
   it("is passed by the OpenAI chat client", () => {
     new SmolOpenAi({ model: "gpt-4o-mini", apiKey: { openAi: "k" } });
-    expect(openAiOptions).toEqual([{ apiKey: "k", dangerouslyAllowBrowser: true }]);
+    expect(openAiOptions).toEqual([{ apiKey: "k", dangerouslyAllowBrowser: true, defaultHeaders: {} }]);
   });
 
   it("is passed by the OpenAI responses client", () => {
     new SmolOpenAiResponses({ model: "gpt-4o-mini", apiKey: { openAi: "k" } });
-    expect(openAiOptions).toEqual([{ apiKey: "k", dangerouslyAllowBrowser: true }]);
+    expect(openAiOptions).toEqual([{ apiKey: "k", dangerouslyAllowBrowser: true, defaultHeaders: {} }]);
   });
 
   it("is passed by the Anthropic client", () => {

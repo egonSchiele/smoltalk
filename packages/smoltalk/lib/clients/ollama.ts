@@ -15,7 +15,7 @@ import {
 import { zodToOpenAITool } from "../util/tool.js";
 import { responseFormatToJsonSchema } from "../util/jsonSchema.js";
 import { normalizeOllamaStopReason } from "../util/stopReason.js";
-import { sanitizeAttributes } from "../util/util.js";
+import { callerHeaders } from "../util/callerOptions.js";
 import { resolveBaseUrl } from "../util/provider.js";
 import { BaseClient, STREAM_ENDED_EARLY } from "./baseClient.js";
 import { SmolError } from "../smolError.js";
@@ -46,14 +46,15 @@ export class SmolOllama extends BaseClient implements SmolClient {
     this.logger = getLogger();
     this.model = new Model(config.model, config.provider, config.modelData);
     const apiKey = config.apiKey?.ollama;
+    const headers = callerHeaders(config.headers);
     if (apiKey) {
       this.client = new Ollama({
         host: "https://cloud.ollama.com",
-        headers: { Authorization: "Bearer " + apiKey },
+        headers: { ...headers, Authorization: "Bearer " + apiKey },
       });
     } else {
       const host = resolveBaseUrl("ollama", config) || DEFAULT_OLLAMA_HOST;
-      this.client = new Ollama({ host });
+      this.client = new Ollama({ host, headers });
     }
   }
 
@@ -104,6 +105,10 @@ export class SmolOllama extends BaseClient implements SmolClient {
     throw error;
   }
 
+  protected override ownedRequestKeys(): string[] {
+    return ["model", "messages", "tools", "format", "stream"];
+  }
+
   private buildRequest(config: SmolConfig): ChatRequest {
     const request: ChatRequest = {
       messages: config.messages.map((msg) => msg.toOllamaMessage()),
@@ -117,10 +122,17 @@ export class SmolOllama extends BaseClient implements SmolClient {
     if (config.responseFormat) {
       request.format = responseFormatToJsonSchema(config.responseFormat);
     }
-    if (config.maxTokens !== undefined) {
-      request.options = { num_predict: config.maxTokens };
+    const temperature = this.resolveTemperature(config, "ollama", this.getModel());
+    const { options: rawOptions, ...raw } = this.rawAttributes(config);
+    const options = {
+      ...rawOptions,
+      ...(config.maxTokens !== undefined && { num_predict: config.maxTokens }),
+      ...(temperature !== undefined && { temperature }),
+    };
+    if (Object.keys(options).length > 0) {
+      request.options = options;
     }
-    return Object.assign(request, sanitizeAttributes(config.rawAttributes));
+    return Object.assign(request, raw);
   }
 
   async _textSync(config: SmolConfig): Promise<Result<PromptResult>> {

@@ -192,7 +192,7 @@ Two provider notes:
 
 ## Configuration Options
 
-`SmolConfig` is a single config type passed to `text()`. It contains everything: API keys, model selection, request parameters, hooks, and observability options.
+`SmolConfig` is a single config type passed to `text()`. It contains everything: API keys, model selection, request parameters, and observability options.
 
 | Option | Type | Description |
 |--------|------|-------------|
@@ -206,20 +206,19 @@ Two provider notes:
 | `responseFormat` | `ZodType` | Zod schema for structured output. The response is parsed and validated against this schema. |
 | `responseFormatOptions` | `object` | Fine-grained control over structured output (see below). |
 | `maxTokens` | `number` | Maximum number of output tokens to generate. |
-| `temperature` | `number` | Sampling temperature (0–2). |
-| `numSuggestions` | `number` | Number of completions to generate. |
-| `parallelToolCalls` | `boolean` | Whether to allow the model to call multiple tools in parallel. |
+| `temperature` | `number` | Sampling temperature (0–2). Left out, with a warning, for a model that refuses one. |
+| `parallelToolCalls` | `boolean` | Whether to allow the model to call multiple tools in parallel. OpenAI only. |
 | `stream` | `boolean` | If `true`, returns an `AsyncGenerator<StreamChunk>` instead of a `Promise`. |
 | `thinking` | `{ enabled, budgetTokens? }` | Enable extended thinking / thought signatures (Anthropic and Google). |
-| `reasoningEffort` | `"low" \| "medium" \| "high"` | Provider-agnostic reasoning effort level. |
+| `reasoningEffort` | `"low" \| "medium" \| "high" \| "xhigh" \| "max"` | Provider-agnostic reasoning effort level. A level the model does not have becomes the nearest one it has. |
 | `reasoningSummary` | `boolean` | Ask for a summary of the model's reasoning on `result.reasoning`. OpenAI Responses, Anthropic (when thinking is on, or on a model that always thinks), and Gemini; other providers ignore it. Never turns thinking on. |
 | `openRouter` | `{ provider?: { order?, only?, ignore?, allowFallbacks?, requireParameters?, dataCollection?, sort?, quantizations? } }` | Which companies OpenRouter may send the call to. OpenRouter only; other providers ignore it. |
 | `logprobs` | `{ top?: number }` | Return each generated token's log probability on `result.logprobs`, with `top` alternatives per token. OpenAI only; other providers ignore it. |
 | `maxMessages` | `number` | If the message list exceeds this count, returns a failure instead of calling the API. |
 | `abortSignal` | `AbortSignal` | Cancel an in-flight request. |
 | `toolLoopDetection` | `ToolLoopDetection` | Detect and break tool-call loops. See below. |
-| `rawAttributes` | `Record<string, any>` | Pass provider-specific attributes directly to the API request. |
-| `hooks` | `{ onStart?, onToolCall?, onEnd?, onError? }` | Lifecycle hooks. |
+| `rawAttributes` | `Record<string, any>` | Request fields smoltalk has no option for, such as `{ top_k: 5 }`. Fields smoltalk builds itself (the model, messages, tools, token cap) are left out with a warning. For Gemini, put them under `config`. |
+| `headers` | `Record<string, string>` | Extra HTTP headers, such as a gateway's. They cannot replace the credential. |
 | `statelog` | `object` | Configuration for Statelog observability/tracing integration. |
 | `metadata` | `Record<string, any>` | Arbitrary metadata. |
 

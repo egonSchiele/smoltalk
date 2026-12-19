@@ -143,7 +143,7 @@ describe("SmolOpenAiSubscription", () => {
       expect(request).not.toHaveProperty(field);
     }
     expect(request.store).toBe(false);
-    expect(request.instructions).toBe("Be brief.");
+    expect(request.input[0]).toMatchObject({ role: "developer", content: "Be brief." });
     expect(request.model).toBe("gpt-5");
   });
 

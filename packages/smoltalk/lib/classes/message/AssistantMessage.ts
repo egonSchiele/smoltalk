@@ -252,7 +252,8 @@ export class AssistantMessage extends BaseMessage implements MessageClass {
       role: this.role,
       content: this.content,
       name: this.name,
-      tool_calls: this.toolCalls?.map((tc) => tc.toOpenAI()),
+      // OpenAI refuses an empty list.
+      tool_calls: this.toolCalls?.length ? this.toolCalls.map((tc) => tc.toOpenAI()) : undefined,
     };
     const reasoning = this.replayableReasoning(target);
     if (reasoning !== undefined) {

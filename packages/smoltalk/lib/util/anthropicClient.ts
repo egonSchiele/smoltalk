@@ -6,10 +6,13 @@ import Anthropic from "@anthropic-ai/sdk";
  * top_p and top_k, even at their default values. smoltalk lets callers set
  * temperature, so it stays on 2023-06-01.
  */
-export function createAnthropicClient(apiKey: string): Anthropic {
+export function createAnthropicClient(
+  apiKey: string,
+  headers: Record<string, string> = {},
+): Anthropic {
   return new Anthropic({
     dangerouslyAllowBrowser: true,
     apiKey,
-    defaultHeaders: { "anthropic-version": "2023-06-01" },
+    defaultHeaders: { ...headers, "anthropic-version": "2023-06-01" },
   });
 }
