@@ -1,5 +1,6 @@
 import type { ClientOptions } from "openai";
-import { RESPONSE_STREAM_ENDED_EARLY, SmolOpenAiResponses } from "./openaiResponses.js";
+import { STREAM_ENDED_EARLY } from "./baseClient.js";
+import { SmolOpenAiResponses } from "./openaiResponses.js";
 import {
   CostEstimate,
   PromptResult,
@@ -103,7 +104,7 @@ export class SmolOpenAiSubscription extends SmolOpenAiResponses {
     }
     // Not reached: the stream ends with `done` or throws. Thrown, like the
     // real failures, so a caller never sees this one in another form.
-    throw new SmolError(RESPONSE_STREAM_ENDED_EARLY);
+    throw new SmolError(STREAM_ENDED_EARLY);
   }
 
   /** Token counts only: there is no price to report. */

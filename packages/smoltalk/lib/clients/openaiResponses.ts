@@ -108,12 +108,6 @@ export function parseOpenAIResponsesHostedTools(
   return [webSearchResult(provider, { queries, sources, citations, callCount, raw })];
 }
 
-/** The error for a stream that ended with neither `response.completed` nor
- *  `response.incomplete`. It says "stream ended" so a caller that sorts
- *  transport drops by message (Agency does) can retry it. */
-export const RESPONSE_STREAM_ENDED_EARLY =
-  "The response stream ended before the response finished.";
-
 /** An OpenAI error's `code` and `param` as SmolError options, leaving out
  *  the ones the provider did not send. */
 function providerErrorFields(
@@ -371,7 +365,7 @@ export class SmolOpenAiResponses extends BaseClient implements SmolClient {
     return smolErrorForStatus(message, options);
   }
 
-  private rethrowAsSmolError(error: unknown): never {
+  protected override rethrowAsSmolError(error: unknown): never {
     if (error instanceof OpenAI.APIError) {
       throw this.smolErrorForCode(error.message, {
         ...extractHttpErrorFields(error),
@@ -386,20 +380,6 @@ export class SmolOpenAiResponses extends BaseClient implements SmolClient {
    *  price: the name this client was built under. */
   private hostedToolProvider(): string {
     return this.config.provider ?? "openai-responses";
-  }
-
-  /** The stream's events. An error partway through the stream gets the
-   *  same mapping as on the sync path. */
-  private async *readEvents(
-    stream: AsyncIterable<ResponseStreamEvent>,
-  ): AsyncGenerator<ResponseStreamEvent> {
-    try {
-      for await (const event of stream) {
-        yield event;
-      }
-    } catch (error) {
-      this.rethrowAsSmolError(error);
-    }
   }
 
   /** The error for a `response.failed` event: the reply stopped, and what
@@ -534,7 +514,11 @@ export class SmolOpenAiResponses extends BaseClient implements SmolClient {
     // matched to the item that followed it.
     const outputItems: any[] = [];
 
-    for await (const event of this.readEvents(stream as AsyncIterable<ResponseStreamEvent>)) {
+    for await (const event of this.readStream(
+      stream as AsyncIterable<ResponseStreamEvent>,
+      signal,
+      ({ type }) => type === "response.completed" || type === "response.incomplete",
+    )) {
       if (
         event.type === "response.completed" ||
         event.type === "response.incomplete"
@@ -632,20 +616,6 @@ export class SmolOpenAiResponses extends BaseClient implements SmolClient {
           break;
         }
       }
-    }
-
-    // The SDK's raw stream ends quietly when its signal is aborted. Without
-    // this, a reply the caller cancelled would look like a dropped
-    // connection, which callers retry.
-    if (signal?.aborted) {
-      this.rethrowAsSmolError(new OpenAI.APIUserAbortError());
-    }
-
-    // A reply is finished only by response.completed or response.incomplete.
-    // Without either, the connection stopped partway, and the text and tool
-    // calls so far may be cut short.
-    if (finalResponse === undefined) {
-      throw new SmolError(RESPONSE_STREAM_ENDED_EARLY);
     }
 
     this.logger.debug("Streaming response completed from OpenAI Responses API");

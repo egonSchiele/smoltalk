@@ -260,6 +260,46 @@ export function parseGoogleHostedTools(
   }
   return [webSearchResult(provider, { queries, sources, citations, callCount, raw })];
 }
+
+/** A function call as a stream gives it. */
+type StreamedCall = {
+  id: string;
+  name: string;
+  arguments?: Record<string, any>;
+  thoughtSignature?: string;
+};
+
+/**
+ * Add one streamed `functionCall` part to the reply's calls. Gemini can send
+ * a call's thought signature in a later chunk: such a part repeats the call's
+ * id, or has no id and no arguments, and fills in what the call is missing.
+ * Any other part is a new call. Gemini 3 preview models send no ids, so two
+ * calls to one tool can differ only by their arguments, or not at all.
+ */
+function addStreamedCall(calls: StreamedCall[], part: any): void {
+  const { id = "", name = "", args } = part.functionCall;
+  const { thoughtSignature } = part;
+  const isLateSignature = args === undefined && Boolean(thoughtSignature);
+  const earlier = calls.findLast((call) =>
+    id === ""
+      ? isLateSignature && call.name === name && !call.thoughtSignature
+      : call.id === id,
+  );
+  if (earlier === undefined) {
+    calls.push({ id, name, arguments: args, thoughtSignature });
+    return;
+  }
+  earlier.arguments ??= args;
+  earlier.thoughtSignature ||= thoughtSignature;
+}
+
+/** Whether a streamed chunk ends the reply. A blocked prompt gets no
+ *  candidate, so it has no finish reason. */
+function finishesReply(chunk: any): boolean {
+  const finished = (chunk.candidates ?? []).some((candidate: any) => candidate.finishReason);
+  return finished || Boolean(chunk.promptFeedback?.blockReason);
+}
+
 type GeneratedRequest = {
   contents: Content[];
   model: ModelName;
@@ -453,7 +493,7 @@ export class SmolGoogle extends BaseClient implements SmolClient {
     };
   }
 
-  private rethrowAsSmolError(error: unknown): never {
+  protected override rethrowAsSmolError(error: unknown): never {
     const http = { ...extractHttpErrorFields(error), cause: error };
     const msg = ((error as Error).message || "").toLowerCase();
     if (
@@ -630,10 +670,10 @@ export class SmolGoogle extends BaseClient implements SmolClient {
             // function call; capture it so it can be echoed back during tool use.
             toolCalls.push(
               // Keep functionCall.id so id-based pairing can round-trip. Do NOT
-              // fall back to the name (as the streaming path does for its Map
-              // key): two parallel calls to the same tool would share a fake id
-              // and re-create the pairing bug at the id layer.
-              new ToolCall(functionCall.id || "", functionCall.name, functionCall.args, {
+              // fall back to the name: two parallel calls to the same tool
+              // would share a fake id and re-create the pairing bug at the id
+              // layer.
+              new ToolCall(functionCall.id || "", functionCall.name, functionCall.args ?? {}, {
                 thoughtSignature: part.thoughtSignature,
               }),
             );
@@ -727,16 +767,13 @@ export class SmolGoogle extends BaseClient implements SmolClient {
     }
 
     let content = "";
-    const toolCallsMap = new Map<
-      string,
-      { id: string; name: string; arguments: any; thoughtSignature?: string }
-    >();
+    const streamedCalls: StreamedCall[] = [];
     const thinkingBlocks: ThinkingBlock[] = [];
     let usage: TokenUsage | undefined;
     let cost: CostEstimate | undefined;
     let rawStopReason: string | undefined;
 
-    for await (const chunk of stream) {
+    for await (const chunk of this.readStream(stream, signal, finishesReply)) {
       // Extract usage metadata from chunks
       if (chunk.usageMetadata) {
         const usageAndCost = this.calculateUsageAndCost(chunk.usageMetadata);
@@ -754,31 +791,7 @@ export class SmolGoogle extends BaseClient implements SmolClient {
           // the same part as the function call, so a thoughtSignature-first check
           // would misfile the tool call as a thinking block and drop it.
           if (p.functionCall) {
-            const id = p.functionCall.id || p.functionCall.name || "";
-            const name = p.functionCall.name || "";
-            const existing = toolCallsMap.get(id);
-            if (!existing) {
-              toolCallsMap.set(id, {
-                id,
-                name,
-                arguments: p.functionCall.args,
-                thoughtSignature: p.thoughtSignature,
-              });
-            } else {
-              // A later chunk can carry the thought signature (or fuller
-              // args/name) for a function call first seen without them.
-              // Backfill missing fields rather than dropping the update, so the
-              // signature isn't lost during tool-use round trips.
-              if (p.thoughtSignature && !existing.thoughtSignature) {
-                existing.thoughtSignature = p.thoughtSignature;
-              }
-              if (p.functionCall.args && !existing.arguments) {
-                existing.arguments = p.functionCall.args;
-              }
-              if (name && !existing.name) {
-                existing.name = name;
-              }
-            }
+            addStreamedCall(streamedCalls, p);
           } else if (p.thought) {
             // A thinking part is identified by `thought: true` — NOT merely by
             // the presence of a thoughtSignature. Gemini 3 also rides a
@@ -810,8 +823,8 @@ export class SmolGoogle extends BaseClient implements SmolClient {
 
     // Yield tool calls
     const toolCalls: ToolCall[] = [];
-    for (const tc of toolCallsMap.values()) {
-      const toolCall = new ToolCall(tc.id, tc.name, tc.arguments, {
+    for (const tc of streamedCalls) {
+      const toolCall = new ToolCall(tc.id, tc.name, tc.arguments ?? {}, {
         thoughtSignature: tc.thoughtSignature,
       });
       toolCalls.push(toolCall);

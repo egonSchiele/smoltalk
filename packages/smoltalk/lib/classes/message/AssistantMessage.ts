@@ -362,7 +362,7 @@ export class AssistantMessage extends BaseMessage implements MessageClass {
     return {
       role: this.role,
       content: this.content,
-      tool_calls: this.toolCalls?.map((tc) => tc.toOpenAI()),
+      tool_calls: this.toolCalls?.map((tc) => tc.toOllama()),
     };
   }
 

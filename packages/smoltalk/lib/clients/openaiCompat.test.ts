@@ -1,4 +1,6 @@
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { textStream } from "../functions.js";
+import { streamingFetch } from "./wireFakes.js";
 import { SmolOpenAiCompat } from "./openaiCompat.js";
 import { assistantMessage, userMessage } from "../classes/message/index.js";
 
@@ -139,5 +141,31 @@ describe("SmolOpenAiCompat reasoning", () => {
     });
     expect(request.messages[1].reasoning_content).toBe("think");
     expect(request.messages[1].reasoning).toBeUndefined();
+  });
+});
+
+describe("a compatible server's stream with no finish reason", () => {
+  const body = 'data: {"id":"x","choices":[{"index":0,"delta":{"content":"hi"},"finish_reason":null}]}\n\ndata: [DONE]\n\n';
+  const read = async (config: object) => {
+    vi.stubGlobal("fetch", streamingFetch(body, "finished"));
+    const chunks = [];
+    for await (const chunk of textStream({ messages: [userMessage("hi")], model: "m", ...config } as any)) {
+      chunks.push(chunk);
+    }
+    return chunks;
+  };
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("is a reply from an arbitrary server", async () => {
+    const chunks = await read({
+      provider: "openai-compat",
+      apiKey: { openAiCompat: "k" },
+      baseUrl: { openAiCompat: "http://compat.test/v1" },
+    });
+    expect(chunks.at(-1)).toMatchObject({ type: "done", result: { output: "hi" } });
+  });
+
+  it("is a dropped connection from a provider that always sends one", async () => {
+    await expect(read({ provider: "openrouter", apiKey: { openRouter: "k" } })).rejects.toThrow("stream ended");
   });
 });

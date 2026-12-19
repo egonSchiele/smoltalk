@@ -244,6 +244,31 @@ The rules:
   riddle. OpenAI may also refuse the request from an organization it has not
   verified. The option is off by default for that reason.
 
+## Reading a stream
+
+Every client reads its provider's stream through `BaseClient.readStream`, and
+says which event finishes a reply. The reader holds the rules for all of them,
+so a fix cannot reach only one client:
+
+- A provider error partway through is thrown as a `SmolError`, mapped by the
+  client's `rethrowAsSmolError`.
+- An abort is thrown as an abort. The OpenAI and Anthropic SDKs end their
+  streams quietly when the signal fires. `textStream` turns it into a
+  `timeout` chunk and `textSync` into the failure "Request was aborted".
+- A stream that ends with no finish event throws `STREAM_ENDED_EARLY`, whose
+  "stream ended" lets Agency retry it as a dropped connection.
+  `openai-compat` returns false from `alwaysSendsFinish()`, because an
+  arbitrary server may never send a finish reason; it logs a warning instead.
+
+`lib/clients/conformance.test.ts` runs the same cases against every wire
+format, with the fake replies in `wireFakes.ts`. Put a new rule about reading
+replies there, not in one client's tests.
+
+**Tool arguments that are not a JSON object** (a call cut off partway) leave
+`ToolCall.arguments` as `{}` and put the text in `ToolCall.invalidArguments`.
+A caller must not run such a call. Blank text is a call with no arguments.
+Copy a call with `withArguments`, which keeps everything else it carries.
+
 ## Tools plus a response format
 
 Google rejects a request with both function calling and a JSON schema, and a
@@ -409,20 +434,12 @@ subscription?".
 - **Errors.** `subscription_sharing_usage_limit_exceeded` is a
   `SmolQuotaError`, like `insufficient_quota`. Callers must not retry it.
 
-Some behaviours of the parent apply to every Responses user. A stream
-counts as finished only on `response.completed` or `response.incomplete`:
-`response.failed` raises its error (the SDK does not throw on it), and a
-stream that ends with neither raises `RESPONSE_STREAM_ENDED_EARLY`, whose
-"stream ended" lets Agency retry it as a dropped connection. The stream is
-read as raw events, from `responses.create({ stream: true })`. Do not go
-back to the SDK's `responses.stream()` helper: it throws on any event type
-it does not know, and the ChatGPT plan's route sends one
-(`response.metadata`). The loop skips the events it does not use. The raw
-stream ends quietly when the caller's signal is aborted, so the loop checks
-the signal afterwards and raises "Request was aborted." instead of
-`RESPONSE_STREAM_ENDED_EARLY`. An HTTP error arrives when `create` is
-awaited and an error partway through arrives while the stream is read; both
-go through `rethrowAsSmolError`. A streamed reply reports hosted tool
+Some behaviours of the parent apply to every Responses user. The stream is
+read as raw events, from `responses.create({ stream: true })`. Do not go back
+to the SDK's `responses.stream()` helper: it throws on any event type it does
+not know, and the ChatGPT plan's route sends one (`response.metadata`). The
+loop skips the events it does not use. `response.failed` raises its error (the
+SDK does not throw on it). A streamed reply reports hosted tool
 results and their cost, as a sync one does. Every `SmolError` from OpenAI
 keeps the provider's `code` and `param`.
 

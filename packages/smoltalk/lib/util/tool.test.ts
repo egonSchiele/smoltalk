@@ -219,3 +219,31 @@ describe("any-field sanitization", () => {
     expect(params.properties.meta).toEqual({ type: "string" });
   });
 });
+
+describe("schemas that refer to their own types", () => {
+  type Tree = { name: string; children: Tree[] };
+  const tree: z.ZodType<Tree> = z.lazy(() =>
+    z.object({ name: z.string(), children: z.array(tree) }),
+  );
+  const schema = z.object({ root: tree });
+
+  const parametersOf = {
+    openai: zodToOpenAITool("t", schema).function.parameters,
+    "openai-responses": zodToOpenAIResponsesTool("t", schema).parameters,
+    anthropic: zodToAnthropicTool("t", schema).input_schema,
+    google: zodToGoogleTool("t", schema).parametersJsonSchema as any,
+  };
+
+  it.each(Object.entries(parametersOf))("%s gets a definition for every $ref", (_name, parameters) => {
+    const refs = [...JSON.stringify(parameters).matchAll(/"#\/\$defs\/([^"]+)"/g)].map((match) => match[1]);
+    expect(refs.length).toBeGreaterThan(0);
+    for (const ref of refs) {
+      expect(parameters.$defs).toHaveProperty(ref);
+    }
+  });
+});
+
+it("keeps a parameter named after a keyword Google does not support", () => {
+  const tool = zodToGoogleTool("t", z.object({ strict: z.boolean() }));
+  expect((tool.parametersJsonSchema as any).properties).toHaveProperty("strict");
+});
