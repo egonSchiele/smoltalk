@@ -16,7 +16,8 @@ import {
   ChatCompletionMessageToolCall,
 } from "openai/resources";
 import { ToolCall } from "../classes/ToolCall.js";
-import { isFunctionToolCall, sanitizeAttributes } from "../util/util.js";
+import { callerHeaders } from "../util/callerOptions.js";
+import { isFunctionToolCall } from "../util/util.js";
 import { getLogger } from "../util/logger.js";
 import { reasoningFromParts, type ReasoningPart } from "../util/reasoning.js";
 import { redactAttachments } from "../util/redact.js";
@@ -45,7 +46,11 @@ export class SmolOpenAi extends BaseClient implements SmolClient {
   constructor(config: SmolOpenAiConfig) {
     super(config);
     const options = this.resolveClientOptions(config);
-    this.client = new OpenAI({ ...options, dangerouslyAllowBrowser: true });
+    this.client = new OpenAI({
+      ...options,
+      defaultHeaders: callerHeaders(config.headers),
+      dangerouslyAllowBrowser: true,
+    });
     this.logger = getLogger();
     this.model = new Model(config.model, config.provider, config.modelData);
   }
@@ -245,34 +250,52 @@ export class SmolOpenAi extends BaseClient implements SmolClient {
     return { usage, cost };
   }
 
+  protected override ownedRequestKeys(): string[] {
+    return [
+      "model",
+      "messages",
+      "tools",
+      "response_format",
+      "stream",
+      "stream_options",
+      "max_tokens",
+      "max_completion_tokens",
+    ];
+  }
+
   private buildRequest(config: SmolConfig) {
     const target = this.replayTarget(config);
     const builtMessages = config.messages.map((msg) => msg.toOpenAIMessage(target));
-    const functionTools = config.tools?.map((tool) => {
-      return zodToOpenAITool(tool.name, tool.schema, {
-        description: tool.description,
-      });
-    });
-    let builtTools: OpenAI.Chat.ChatCompletionTool[] | undefined = functionTools;
-    const hostedTools = this.hostedToolDefinitions(config);
-    if (hostedTools.length > 0) {
-      builtTools = [...(functionTools ?? []), ...hostedTools];
-    }
+    const functionTools = (config.tools ?? []).map((tool) =>
+      zodToOpenAITool(tool.name, tool.schema, { description: tool.description }),
+    );
+    const builtTools = [...functionTools, ...this.hostedToolDefinitions(config)];
     const { messages, tools } = this.finalizeMessagesAndTools(
       builtMessages,
-      builtTools,
+      builtTools.length > 0 ? builtTools : undefined,
       config,
+    );
+    const temperature = this.resolveTemperature(
+      config,
+      this.config.provider ?? "openai",
+      this.getModel(),
     );
     const request = {
       model: this.getModel(),
       messages,
       tools,
+      ...(temperature !== undefined && { temperature }),
+      // OpenAI refuses this one on a request with no tools.
+      ...(tools !== undefined &&
+        config.parallelToolCalls !== undefined && {
+          parallel_tool_calls: config.parallelToolCalls,
+        }),
       ...(config.reasoningEffort && {
         reasoning_effort: config.reasoningEffort,
       }),
       ...openAIChatLogprobParams(config.logprobs),
       ...this.maxTokensParam(config),
-      ...sanitizeAttributes(config.rawAttributes),
+      ...this.rawAttributes(config),
       ...this.buildRequestExtras(config),
     };
     if (config.responseFormat) {

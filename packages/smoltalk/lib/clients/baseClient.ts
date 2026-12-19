@@ -27,11 +27,15 @@ import {
   MODALITIES_REQUIRING_DECLARATION,
 } from "../util/modalities.js";
 import {
+  getModel,
   isTextModel,
   modelAcceptsTemperature,
   modelSupportsInputModality,
   resolveModelForProvider,
+  type TextModel,
 } from "../models.js";
+import { unownedAttributes } from "../util/callerOptions.js";
+import { supportedEffort } from "../util/effort.js";
 import { resolveProvider } from "../util/provider.js";
 import { providerError } from "../util/providerError.js";
 import { isUnconstrainedSchema } from "../util/jsonSchema.js";
@@ -106,21 +110,35 @@ export class BaseClient implements SmolClient {
     };
   }
 
+  /** The registry's entry for this client's model, or undefined when it is
+   *  not a text model the registry knows. */
+  protected textModelEntry(config: SmolConfig): TextModel | undefined {
+    const modelData = config.modelData ?? this.config.modelData;
+    const { provider, model } = this.config;
+    const entry =
+      provider === undefined
+        ? getModel(model, modelData)
+        : resolveModelForProvider(provider, model, modelData);
+    return entry !== undefined && isTextModel(entry) ? entry : undefined;
+  }
+
+  /** The request fields this client builds from the caller's options, which
+   *  `rawAttributes` therefore cannot set. */
+  protected ownedRequestKeys(): string[] {
+    return ["model", "messages", "tools"];
+  }
+
+  /** The caller's `rawAttributes`, without the fields the client builds. */
+  protected rawAttributes(config: SmolConfig): Record<string, any> {
+    return unownedAttributes(config.rawAttributes, this.ownedRequestKeys());
+  }
+
   /** True when the registry marks this client's model as one that reasons,
    *  looked up under this client's provider. False when the provider is not
    *  known. Reads only the registry: `replayReasoning` is not about whether
    *  the model reasons. */
   protected isReasoningModel(config: SmolConfig): boolean {
-    const provider = this.config.provider;
-    if (provider === undefined) {
-      return false;
-    }
-    const entry = resolveModelForProvider(
-      provider,
-      this.config.model,
-      config.modelData ?? this.config.modelData,
-    );
-    return entry !== undefined && isTextModel(entry) && entry.reasoning !== undefined;
+    return this.config.provider !== undefined && this.textModelEntry(config)?.reasoning !== undefined;
   }
 
 
@@ -355,8 +373,18 @@ export class BaseClient implements SmolClient {
     return config;
   }
 
+  /** `config` with a reasoning effort its model accepts, so that no client
+   *  has to know the levels. */
+  private normalizeEffort(config: SmolConfig): SmolConfig {
+    if (config.reasoningEffort === undefined) {
+      return config;
+    }
+    const levels = this.textModelEntry(config)?.reasoning?.levels;
+    return { ...config, reasoningEffort: supportedEffort(config.reasoningEffort, levels) };
+  }
+
   async textSync(promptConfig: SmolConfig): Promise<Result<PromptResult>> {
-    promptConfig = this.normalizeResponseFormat(promptConfig);
+    promptConfig = this.normalizeEffort(this.normalizeResponseFormat(promptConfig));
 
     const messageLimitResult = this.checkMessageLimit(promptConfig);
     if (messageLimitResult) return messageLimitResult;
@@ -726,7 +754,7 @@ export class BaseClient implements SmolClient {
   }
 
   async *textStream(config: SmolConfig): AsyncGenerator<StreamChunk> {
-    config = this.normalizeResponseFormat(config);
+    config = this.normalizeEffort(this.normalizeResponseFormat(config));
 
     const messageLimitResult = this.checkMessageLimit(config);
     if (messageLimitResult) {

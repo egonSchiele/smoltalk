@@ -5,6 +5,9 @@ import { GoogleGenAI } from "@google/genai";
  * in one place. @google/genai 3.x defaults to v1, which does not know the
  * transcription models or settings and lacks other features smoltalk uses.
  */
-export function createGoogleClient(apiKey: string): GoogleGenAI {
-  return new GoogleGenAI({ apiKey, httpOptions: { apiVersion: "v1beta" } });
+export function createGoogleClient(
+  apiKey: string,
+  headers: Record<string, string> = {},
+): GoogleGenAI {
+  return new GoogleGenAI({ apiKey, httpOptions: { apiVersion: "v1beta", headers } });
 }
