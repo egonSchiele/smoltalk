@@ -8,8 +8,8 @@ import { Model } from "./model.js";
 import { ModelName } from "./models.js";
 import type { ModelDataBlob } from "./modelData.js";
 import { Result } from "./types/result.js";
-import { TokenUsage } from "./types/tokenUsage.js";
-import { CostEstimate } from "./types/costEstimate.js";
+import { TokenUsage, addTokenUsage } from "./types/tokenUsage.js";
+import { CostEstimate, addCosts } from "./types/costEstimate.js";
 import { StopReason } from "./types/stopReason.js";
 export * from "./types/costEstimate.js";
 export * from "./types/tokenUsage.js";
@@ -301,6 +301,18 @@ export type PromptResult = {
    *  it. Absent when the provider sent none. */
   reasoningRecord?: ReasoningRecord;
 };
+
+/** What two requests used together, for a reply that took both. A field
+ *  neither of them has stays absent, so an unknown price is never $0. */
+export function combinedSpend(
+  first: Pick<PromptResult, "usage" | "cost">,
+  second: Pick<PromptResult, "usage" | "cost">,
+): Pick<PromptResult, "usage" | "cost"> {
+  return {
+    usage: first.usage || second.usage ? addTokenUsage(first.usage, second.usage) : undefined,
+    cost: first.cost || second.cost ? addCosts(first.cost, second.cost) : undefined,
+  };
+}
 
 export function promptResult({
   output,

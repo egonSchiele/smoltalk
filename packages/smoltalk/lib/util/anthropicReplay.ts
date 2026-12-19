@@ -88,7 +88,13 @@ export function replayAnthropicContent({
   if (keptText.trim() !== text.trim()) {
     return { fallback: "the message's text was changed after the reply" };
   }
+  const answered = kept.map((block) => block.tool_use_id);
   const blocks = structuredClone(kept).flatMap((block) => {
+    // Claude can start a search in the same breath as a tool call. The reply
+    // then stops for the tool, and the search never gets its result. The API
+    // refuses such a block once the turn has moved on, and accepts the reply
+    // without it (checked 2026-12-18).
+    if (block.type === "server_tool_use" && !answered.includes(block.id)) return [];
     if (block.type !== "tool_use") return [block];
     const toolCall = toolCalls.find((call) => call.id === block.id);
     if (toolCall === undefined) return [];

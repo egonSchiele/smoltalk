@@ -21,12 +21,9 @@ import { getLogger } from "../util/logger.js";
 import { reasoningFromParts, type ReasoningPart } from "../util/reasoning.js";
 import { redactAttachments } from "../util/redact.js";
 import { BaseClient, type ClientAttachmentCapabilities } from "./baseClient.js";
-import {
-  SmolContentPolicyError,
-  SmolContextWindowExceededError,
-  smolErrorForStatus,
-} from "../smolError.js";
-import { extractHttpErrorFields } from "../util/httpError.js";
+import { SmolContentPolicyError } from "../smolError.js";
+import { openAIErrorFields } from "../util/httpError.js";
+import { providerError } from "../util/providerError.js";
 import { zodToOpenAITool } from "../util/tool.js";
 import { responseFormatToJsonSchema } from "../util/jsonSchema.js";
 import { normalizeOpenAIStopReason } from "../util/stopReason.js";
@@ -209,6 +206,10 @@ export class SmolOpenAi extends BaseClient implements SmolClient {
         outputTokens: Math.max(0, (usageData.completion_tokens || 0) - audioOut),
         totalTokens: usageData.total_tokens,
       };
+      const reasoning = usageData.completion_tokens_details?.reasoning_tokens ?? 0;
+      if (reasoning > 0) {
+        usage.reasoningTokens = reasoning;
+      }
       if (cached > 0) {
         usage.cachedInputTokens = cached;
       }
@@ -289,14 +290,7 @@ export class SmolOpenAi extends BaseClient implements SmolClient {
 
   protected override rethrowAsSmolError(error: unknown): never {
     if (error instanceof OpenAI.APIError) {
-      const http = { ...extractHttpErrorFields(error), cause: error };
-      if (error.code === "context_length_exceeded") {
-        throw new SmolContextWindowExceededError(error.message, http);
-      }
-      if (error.code === "content_policy_violation") {
-        throw new SmolContentPolicyError(error.message, http);
-      }
-      throw smolErrorForStatus(error.message, http);
+      throw providerError(error.message, openAIErrorFields(error));
     }
     throw error;
   }
@@ -346,7 +340,8 @@ export class SmolOpenAi extends BaseClient implements SmolClient {
     // sends an explicit null. Coerce the missing case to null so `output`
     // honors its declared `string | null` type (a no-op for real OpenAI, whose
     // content is already string | null).
-    const output = message.content ?? null;
+    const refused = Boolean(message.refusal);
+    const output = message.content ?? message.refusal ?? null;
     const _toolCalls: ChatCompletionMessageToolCall[] | undefined =
       message.tool_calls;
 
@@ -390,7 +385,7 @@ export class SmolOpenAi extends BaseClient implements SmolClient {
       usage,
       cost,
       model: this.getModel(),
-      stopReason: normalizeOpenAIStopReason(rawStopReason),
+      stopReason: refused ? "content_filter" : normalizeOpenAIStopReason(rawStopReason),
     };
     if (rawStopReason) {
       result.rawStopReason = rawStopReason;
@@ -435,6 +430,7 @@ export class SmolOpenAi extends BaseClient implements SmolClient {
     }
 
     let content = "";
+    let refused = false;
     const toolCallsMap = new Map<
       number,
       { id: string; name: string; arguments: string }
@@ -492,9 +488,11 @@ export class SmolOpenAi extends BaseClient implements SmolClient {
         annotations.push(...deltaAnnotations);
       }
 
-      if (delta.content) {
-        content += delta.content;
-        yield { type: "text", text: delta.content };
+      refused ||= Boolean(delta.refusal);
+      const text = delta.content || delta.refusal;
+      if (text) {
+        content += text;
+        yield { type: "text", text };
       }
 
       if (delta.tool_calls) {
@@ -539,7 +537,7 @@ export class SmolOpenAi extends BaseClient implements SmolClient {
       usage,
       cost,
       model: this.getModel(),
-      stopReason: normalizeOpenAIStopReason(rawStopReason),
+      stopReason: refused ? "content_filter" : normalizeOpenAIStopReason(rawStopReason),
     };
     if (rawStopReason) {
       result.rawStopReason = rawStopReason;

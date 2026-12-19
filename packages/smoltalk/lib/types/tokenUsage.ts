@@ -2,6 +2,9 @@ import { z } from "zod";
 export type TokenUsage = {
   inputTokens: number;
   outputTokens: number;
+  /** How many of `outputTokens` the model spent reasoning, when the provider
+   *  says. Already counted and billed in `outputTokens`. */
+  reasoningTokens?: number;
   cachedInputTokens?: number;
   cacheCreationInputTokens?: number;
   inputAudioTokens?: number;
@@ -12,6 +15,7 @@ export type TokenUsage = {
 export const TokenUsageSchema = z.object({
   inputTokens: z.number(),
   outputTokens: z.number(),
+  reasoningTokens: z.number().optional(),
   cachedInputTokens: z.number().optional(),
   cacheCreationInputTokens: z.number().optional(),
   inputAudioTokens: z.number().optional(),
@@ -30,6 +34,9 @@ export function addTokenUsage(_a?: TokenUsage, _b?: TokenUsage): TokenUsage {
   return {
     inputTokens: a.inputTokens + b.inputTokens,
     outputTokens: a.outputTokens + b.outputTokens,
+    ...((a.reasoningTokens || b.reasoningTokens) && {
+      reasoningTokens: (a.reasoningTokens || 0) + (b.reasoningTokens || 0),
+    }),
     cachedInputTokens: (a.cachedInputTokens || 0) + (b.cachedInputTokens || 0),
     cacheCreationInputTokens:
       (a.cacheCreationInputTokens || 0) + (b.cacheCreationInputTokens || 0),

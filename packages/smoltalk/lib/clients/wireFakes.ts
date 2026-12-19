@@ -11,10 +11,10 @@ export type ReplyStep =
   | { text: string }
   | { tool: string; args: string; id?: string };
 
-/** How a streamed reply ends: as it should, with the connection closing
- *  early, with the connection left open, or with an error from the
- *  provider partway through. */
-export type StreamEnd = "finished" | "dropped" | "open" | "error";
+/** How a streamed reply ends: as it should, at the token limit, with the
+ *  connection closing early, with the connection left open, or with an error
+ *  from the provider partway through. */
+export type StreamEnd = "finished" | "limit" | "dropped" | "open" | "error";
 
 export type Wire = {
   name: string;
@@ -22,6 +22,9 @@ export type Wire = {
   /** Ollama and Gemini send a call's arguments as an object, so they have no
    *  argument text that can be malformed. */
   argumentsAreText: boolean;
+  /** Whether the provider says how many tokens went to reasoning. The fake
+   *  replies that do say 2. */
+  countsReasoning: boolean;
   streamBody: (steps: ReplyStep[], end: StreamEnd) => string;
 };
 
@@ -30,8 +33,9 @@ export const PROVIDER_ERROR = "The provider broke.";
 
 const data = (event: object) => `data: ${JSON.stringify(event)}\n\n`;
 const named = (event: { type: string }) => `event: ${event.type}\n${data(event)}`;
+const isWhole = (end: StreamEnd) => end === "finished" || end === "limit";
 const ending = (end: StreamEnd, finished: string, error: string) => {
-  if (end === "finished") return finished;
+  if (isWhole(end)) return finished;
   return end === "error" ? error : "";
 };
 
@@ -48,8 +52,9 @@ function chatBody(steps: ReplyStep[], end: StreamEnd): string {
           ],
         }),
   );
-  const usage = data({ id: "x", choices: [], usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 } });
-  const finish = chunk({}, steps.some((step) => "tool" in step) ? "tool_calls" : "stop") + usage + "data: [DONE]\n\n";
+  const usage = data({ id: "x", choices: [], usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15, completion_tokens_details: { reasoning_tokens: 2 } } });
+  const reason = steps.some((step) => "tool" in step) ? "tool_calls" : "stop";
+  const finish = chunk({}, end === "limit" ? "length" : reason) + usage + "data: [DONE]\n\n";
   return body.join("") + ending(end, finish, data({ error: { message: PROVIDER_ERROR, code: "server_error" } }));
 }
 
@@ -60,20 +65,22 @@ function responsesBody(steps: ReplyStep[], end: StreamEnd): string {
       return (
         named({ type: "response.output_item.added", output_index, item: { ...item, content: [] } } as any) +
         named({ type: "response.output_text.delta", output_index, content_index: 0, delta: step.text } as any) +
-        (end === "finished" ? named({ type: "response.output_item.done", output_index, item } as any) : "")
+        (isWhole(end) ? named({ type: "response.output_item.done", output_index, item } as any) : "")
       );
     }
     const item = { type: "function_call", id: `f${output_index}`, call_id: step.id ?? `call_${output_index}`, name: step.tool, arguments: step.args };
     return (
       named({ type: "response.output_item.added", output_index, item: { ...item, arguments: "" } } as any) +
       named({ type: "response.function_call_arguments.delta", item_id: item.id, delta: step.args } as any) +
-      (end === "finished" ? named({ type: "response.output_item.done", output_index, item } as any) : "")
+      (isWhole(end) ? named({ type: "response.output_item.done", output_index, item } as any) : "")
     );
   });
-  const finish = named({
-    type: "response.completed",
-    response: { status: "completed", output: [], usage: { input_tokens: 10, output_tokens: 5, total_tokens: 15 } },
-  } as any);
+  const usage = { input_tokens: 10, output_tokens: 5, total_tokens: 15, output_tokens_details: { reasoning_tokens: 2 } };
+  const ended =
+    end === "limit"
+      ? { status: "incomplete", incomplete_details: { reason: "max_output_tokens" } }
+      : { status: "completed" };
+  const finish = named({ type: `response.${ended.status}`, response: { ...ended, output: [], usage } } as any);
   return body.join("") + ending(end, finish, named({ type: "error", code: "server_error", message: PROVIDER_ERROR } as any));
 }
 
@@ -90,12 +97,13 @@ function anthropicBody(steps: ReplyStep[], end: StreamEnd): string {
     return (
       named({ type: "content_block_start", index, content_block } as any) +
       named({ type: "content_block_delta", index, delta } as any) +
-      (end === "finished" ? named({ type: "content_block_stop", index } as any) : "")
+      (isWhole(end) ? named({ type: "content_block_stop", index } as any) : "")
     );
   });
-  const stop_reason = steps.some((step) => "tool" in step) ? "tool_use" : "end_turn";
+  const reason = steps.some((step) => "tool" in step) ? "tool_use" : "end_turn";
+  const stop_reason = end === "limit" ? "max_tokens" : reason;
   const finish =
-    named({ type: "message_delta", delta: { stop_reason }, usage: { output_tokens: 5 } } as any) +
+    named({ type: "message_delta", delta: { stop_reason }, usage: { output_tokens: 5, output_tokens_details: { thinking_tokens: 2 } } } as any) +
     named({ type: "message_stop" });
   return start + body.join("") + ending(end, finish, named({ type: "error", error: { type: "api_error", message: PROVIDER_ERROR } } as any));
 }
@@ -108,8 +116,8 @@ function googleBody(steps: ReplyStep[], end: StreamEnd): string {
       : chunk([{ functionCall: { name: step.tool, args: JSON.parse(step.args), ...(step.id && { id: step.id }) } }]),
   );
   const finish = data({
-    candidates: [{ content: { role: "model", parts: [] }, finishReason: "STOP" }],
-    usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 5, totalTokenCount: 15 },
+    candidates: [{ content: { role: "model", parts: [] }, finishReason: end === "limit" ? "MAX_TOKENS" : "STOP" }],
+    usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 3, thoughtsTokenCount: 2, totalTokenCount: 15 },
   });
   return body.join("") + ending(end, finish, data({ error: { code: 500, status: "INTERNAL", message: PROVIDER_ERROR } }));
 }
@@ -124,7 +132,7 @@ function ollamaBody(steps: ReplyStep[], end: StreamEnd): string {
           done: false,
         }),
   );
-  const finish = line({ message: { role: "assistant", content: "" }, done: true, done_reason: "stop", prompt_eval_count: 10, eval_count: 5 });
+  const finish = line({ message: { role: "assistant", content: "" }, done: true, done_reason: end === "limit" ? "length" : "stop", prompt_eval_count: 10, eval_count: 5 });
   return body.join("") + ending(end, finish, line({ error: PROVIDER_ERROR }));
 }
 
@@ -133,30 +141,35 @@ export const WIRES: Wire[] = [
     name: "openai",
     config: { provider: "openai", model: "gpt-4o-mini", apiKey: { openAi: "k" } },
     argumentsAreText: true,
+    countsReasoning: true,
     streamBody: chatBody,
   },
   {
     name: "openai-responses",
     config: { provider: "openai-responses", model: "gpt-6.2-sol", apiKey: { openAi: "k" } },
     argumentsAreText: true,
+    countsReasoning: true,
     streamBody: responsesBody,
   },
   {
     name: "anthropic",
     config: { provider: "anthropic", model: "claude-opus-5-5", apiKey: { anthropic: "k" } },
     argumentsAreText: true,
+    countsReasoning: true,
     streamBody: anthropicBody,
   },
   {
     name: "google",
     config: { provider: "google", model: "gemini-4-hydrogen", apiKey: { google: "k" } },
     argumentsAreText: false,
+    countsReasoning: true,
     streamBody: googleBody,
   },
   {
     name: "ollama",
     config: { provider: "ollama", model: "qwen3", baseUrl: { ollama: "http://ollama.test" } },
     argumentsAreText: false,
+    countsReasoning: false,
     streamBody: ollamaBody,
   },
 ];

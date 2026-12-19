@@ -39,6 +39,9 @@ export function addCosts(_a?: CostEstimate, _b?: CostEstimate): CostEstimate {
     cachedInputCost: (a.cachedInputCost || 0) + (b.cachedInputCost || 0),
     cacheCreationInputCost:
       (a.cacheCreationInputCost || 0) + (b.cacheCreationInputCost || 0),
+    ...((a.hostedToolsCost || b.hostedToolsCost) && {
+      hostedToolsCost: (a.hostedToolsCost || 0) + (b.hostedToolsCost || 0),
+    }),
     totalCost: a.totalCost + b.totalCost,
     currency: a.currency,
   };

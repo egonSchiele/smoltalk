@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { anthropicContentRecord, rebuildLosesOrder } from "./anthropicReplay.js";
+import { ToolCall } from "../classes/ToolCall.js";
+import { anthropicContentRecord, rebuildLosesOrder, replayAnthropicContent } from "./anthropicReplay.js";
 import { webSearchReplyContent } from "./anthropicReplayFixtures.js";
 import { ReasoningRecordSchema } from "../types.js";
 
@@ -69,5 +70,20 @@ describe("anthropicContentRecord", () => {
   it("makes a record the schema accepts", () => {
     const record = anthropicContentRecord(webSearchReplyContent(), target);
     expect(ReasoningRecordSchema.safeParse(record).success).toBe(true);
+  });
+});
+
+describe("replayAnthropicContent", () => {
+  it("leaves out a search that never got its result, and keeps the others", () => {
+    const content = webSearchReplyContent();
+    const unanswered = { type: "server_tool_use", id: "srvtoolu_2", name: "web_search", input: { query: "more" } };
+    const toolUse = content.at(-1);
+    const replay = replayAnthropicContent({
+      record: anthropicContentRecord([...content, unanswered], target)!,
+      target,
+      toolCalls: [new ToolCall(toolUse.id, toolUse.name, toolUse.input)],
+      text: "",
+    });
+    expect(replay).toEqual({ blocks: content });
   });
 });

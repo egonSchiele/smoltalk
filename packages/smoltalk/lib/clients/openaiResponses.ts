@@ -29,15 +29,9 @@ import { Model } from "../model.js";
 import { responsesReasoningEntries, responsesReasoningText } from "../util/reasoning.js";
 import { responsesOutputRecord, searchedTheWeb } from "../util/responsesReplay.js";
 import { isCommentary, responsesText, streamedMessages } from "../util/responsesText.js";
-import {
-  SmolContentPolicyError,
-  SmolContextWindowExceededError,
-  SmolError,
-  SmolQuotaError,
-  smolErrorForStatus,
-  type SmolErrorOptions,
-} from "../smolError.js";
-import { extractHttpErrorFields } from "../util/httpError.js";
+import type { SmolError, SmolErrorOptions } from "../smolError.js";
+import { openAIErrorFields } from "../util/httpError.js";
+import { providerError } from "../util/providerError.js";
 
 export type SmolOpenAiResponsesConfig = SmolConfig;
 
@@ -106,22 +100,6 @@ export function parseOpenAIResponsesHostedTools(
     return [];
   }
   return [webSearchResult(provider, { queries, sources, citations, callCount, raw })];
-}
-
-/** An OpenAI error's `code` and `param` as SmolError options, leaving out
- *  the ones the provider did not send. */
-function providerErrorFields(
-  code: unknown,
-  param: unknown,
-): Pick<SmolErrorOptions, "code" | "param"> {
-  const fields: Pick<SmolErrorOptions, "code" | "param"> = {};
-  if (typeof code === "string") {
-    fields.code = code;
-  }
-  if (typeof param === "string") {
-    fields.param = param;
-  }
-  return fields;
 }
 
 export class SmolOpenAiResponses extends BaseClient implements SmolClient {
@@ -332,11 +310,20 @@ export class SmolOpenAiResponses extends BaseClient implements SmolClient {
 
     if (usageData) {
       const cached = usageData.input_tokens_details?.cached_tokens ?? 0;
+      // Part of input_tokens, and billed above the input rate.
+      const cacheWrite = usageData.input_tokens_details?.cache_write_tokens ?? 0;
+      const reasoning = usageData.output_tokens_details?.reasoning_tokens ?? 0;
       usage = {
-        inputTokens: Math.max(0, (usageData.input_tokens || 0) - cached),
+        inputTokens: Math.max(0, (usageData.input_tokens || 0) - cached - cacheWrite),
         outputTokens: usageData.output_tokens || 0,
         totalTokens: usageData.total_tokens,
       };
+      if (reasoning > 0) {
+        usage.reasoningTokens = reasoning;
+      }
+      if (cacheWrite > 0) {
+        usage.cacheCreationInputTokens = cacheWrite;
+      }
       if (cached > 0) {
         usage.cachedInputTokens = cached;
       }
@@ -354,24 +341,12 @@ export class SmolOpenAiResponses extends BaseClient implements SmolClient {
    *  HTTP status second. Used for errors on the HTTP response and for a
    *  `response.failed` event in a stream, which has a code and no status. */
   protected smolErrorForCode(message: string, options: SmolErrorOptions): SmolError {
-    switch (options.code) {
-      case "context_length_exceeded":
-        return new SmolContextWindowExceededError(message, options);
-      case "content_policy_violation":
-        return new SmolContentPolicyError(message, options);
-      case "insufficient_quota":
-        return new SmolQuotaError(message, options);
-    }
-    return smolErrorForStatus(message, options);
+    return providerError(message, options);
   }
 
   protected override rethrowAsSmolError(error: unknown): never {
     if (error instanceof OpenAI.APIError) {
-      throw this.smolErrorForCode(error.message, {
-        ...extractHttpErrorFields(error),
-        ...providerErrorFields(error.code, error.param),
-        cause: error,
-      });
+      throw this.smolErrorForCode(error.message, openAIErrorFields(error));
     }
     throw error;
   }
@@ -382,17 +357,17 @@ export class SmolOpenAiResponses extends BaseClient implements SmolClient {
     return this.config.provider ?? "openai-responses";
   }
 
-  /** The error for a `response.failed` event: the reply stopped, and what
-   *  streamed before it is not a reply. */
-  private failedResponseError(event: any): SmolError {
-    const error = event.response?.error;
+  /** The error for a response whose status is `failed`, streamed or not: the
+   *  reply stopped, and what came before that is not a reply. */
+  private failedResponseError(response: any): SmolError {
+    const error = response?.error;
     const message =
       typeof error?.message === "string" && error.message !== ""
         ? error.message
         : "The response failed.";
     return this.smolErrorForCode(message, {
-      ...providerErrorFields(error?.code, error?.param),
-      cause: event,
+      ...openAIErrorFields(error ?? {}),
+      cause: response,
     });
   }
 
@@ -425,6 +400,10 @@ export class SmolOpenAiResponses extends BaseClient implements SmolClient {
     );
     this.statelogClient?.promptResponse(response as any);
 
+    if (response.status === "failed") {
+      throw this.failedResponseError(response);
+    }
+
     const reply = responsesText(response.output);
 
     const toolCalls: ToolCall[] = [];
@@ -452,11 +431,9 @@ export class SmolOpenAiResponses extends BaseClient implements SmolClient {
       usage,
       cost: finalCost,
       model: this.getModel(),
-      stopReason: normalizeOpenAIResponsesStopReason(
-        response.status,
-        incompleteReason,
-        toolCalls.length > 0,
-      ),
+      stopReason: reply.refused
+        ? "content_filter"
+        : normalizeOpenAIResponsesStopReason(response.status, incompleteReason, toolCalls.length > 0),
     };
     if (rawStopReason) {
       result.rawStopReason = rawStopReason;
@@ -507,8 +484,6 @@ export class SmolOpenAiResponses extends BaseClient implements SmolClient {
       string,
       { name: string; arguments: string; call_id: string }
     >();
-    let usage: TokenUsage | undefined;
-    let cost: CostEstimate | undefined;
     let finalResponse: any;
     // Every finished output item, in order, so a reasoning item can be
     // matched to the item that followed it.
@@ -529,7 +504,7 @@ export class SmolOpenAiResponses extends BaseClient implements SmolClient {
         // The SDK does not throw on this event. The text and tool calls that
         // came before it are not a reply.
         case "response.failed": {
-          throw this.failedResponseError(event);
+          throw this.failedResponseError((event as any).response);
         }
 
         case "response.output_text.delta": {
@@ -609,14 +584,15 @@ export class SmolOpenAiResponses extends BaseClient implements SmolClient {
           break;
         }
 
-        case "response.completed": {
-          const usageAndCost = this.calculateUsageAndCost(event.response.usage);
-          usage = usageAndCost.usage;
-          cost = usageAndCost.cost;
+        case "response.refusal.delta": {
+          yield messages.addRefusal(event);
           break;
         }
       }
     }
+
+    // A reply that stopped at its token limit is paid for like any other.
+    const { usage, cost } = this.calculateUsageAndCost(finalResponse.usage);
 
     this.logger.debug("Streaming response completed from OpenAI Responses API");
     const reply = responsesText(messages.all());
@@ -654,11 +630,9 @@ export class SmolOpenAiResponses extends BaseClient implements SmolClient {
       usage,
       cost: finalCost,
       model: this.getModel(),
-      stopReason: normalizeOpenAIResponsesStopReason(
-        finalResponse?.status,
-        incompleteReason,
-        toolCalls.length > 0,
-      ),
+      stopReason: reply.refused
+        ? "content_filter"
+        : normalizeOpenAIResponsesStopReason(finalResponse.status, incompleteReason, toolCalls.length > 0),
     };
     if (rawStopReason) {
       result.rawStopReason = rawStopReason;

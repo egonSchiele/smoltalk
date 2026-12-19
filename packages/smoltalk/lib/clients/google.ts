@@ -11,20 +11,15 @@ import {
   SmolConfig,
   StreamChunk,
   ThinkingBlock,
-  addCosts,
-  addTokenUsage,
   success,
 } from "../types.js";
 import { zodToGoogleTool } from "../util/tool.js";
 import { responseFormatToJsonSchema, constToEnum } from "../util/jsonSchema.js";
 import { normalizeGoogleStopReason } from "../util/stopReason.js";
-import {
-  SmolError,
-  SmolContentPolicyError,
-  SmolContextWindowExceededError,
-  smolErrorForStatus,
-} from "../smolError.js";
+import { SmolError, SmolContentPolicyError } from "../smolError.js";
 import { extractHttpErrorFields } from "../util/httpError.js";
+import { providerError } from "../util/providerError.js";
+import { toolsThenStructuredOutput } from "./structuredAfterTools.js";
 import { sanitizeAttributes } from "../util/util.js";
 import { BaseClient } from "./baseClient.js";
 import { ModelName, getModelForProvider, isTextModel } from "../models.js";
@@ -32,7 +27,6 @@ import type { ModelDataBlob } from "../modelData.js";
 import { CostEstimate, TokenUsage, HostedToolResult, WebSearchSource, WebSearchCitation } from "../types.js";
 import { WEB_SEARCH, webSearchResult, applyHostedToolCost } from "../util/hostedTools.js";
 import { Model } from "../model.js";
-import { userMessage } from "../classes/message/index.js";
 import type { Message } from "../classes/message/index.js";
 import { createGoogleClient } from "../util/googleClient.js";
 
@@ -300,6 +294,15 @@ function finishesReply(chunk: any): boolean {
   return finished || Boolean(chunk.promptFeedback?.blockReason);
 }
 
+/** A prompt Google refuses to answer gets a reply with no candidate, which
+ *  would read as an empty answer. */
+function throwIfPromptBlocked(response: any): void {
+  const reason = response.promptFeedback?.blockReason;
+  if (reason) {
+    throw new SmolContentPolicyError(`Prompt blocked by Google: ${reason}`);
+  }
+}
+
 type GeneratedRequest = {
   contents: Content[];
   model: ModelName;
@@ -355,6 +358,9 @@ export class SmolGoogle extends BaseClient implements SmolClient {
         outputTokens: (usageMetadata.candidatesTokenCount || 0) + thoughts,
         totalTokens: usageMetadata.totalTokenCount,
       };
+      if (thoughts > 0) {
+        usage.reasoningTokens = thoughts;
+      }
       if (cached > 0) {
         usage.cachedInputTokens = cached;
       }
@@ -494,136 +500,42 @@ export class SmolGoogle extends BaseClient implements SmolClient {
   }
 
   protected override rethrowAsSmolError(error: unknown): never {
+    const { message } = error as Error;
     const http = { ...extractHttpErrorFields(error), cause: error };
-    const msg = ((error as Error).message || "").toLowerCase();
-    if (
-      msg.includes("token") &&
-      (msg.includes("exceed") || msg.includes("too long") || msg.includes("limit"))
-    ) {
-      throw new SmolContextWindowExceededError((error as Error).message, http);
+    if (http.status === undefined) {
+      // Not an answer from Google, so not an error to sort.
+      throw error;
     }
-    if (http.status !== undefined) {
-      throw smolErrorForStatus((error as Error).message, http);
-    }
-    throw error;
+    // Google says how long to wait in the text only.
+    const wait = /retry in ([\d.]+)s/i.exec(message ?? "");
+    throw providerError(message, {
+      ...http,
+      ...(wait && { retryAfterMs: Math.round(Number(wait[1]) * 1000) }),
+    });
   }
 
   async _textSync(config: SmolConfig): Promise<Result<PromptResult>> {
+    // Gemini refuses a request with both function tools and a JSON schema,
+    // so this split is not up to `separateFromTools`.
+    const splits = (config.tools?.length ?? 0) > 0 && config.responseFormat !== undefined;
+    if (!splits) {
+      return this.generate(config);
+    }
+    return toolsThenStructuredOutput({
+      config,
+      run: (one) => this.generate(one),
+      formatConfig: (followUp) => ({ ...followUp, tools: undefined, hostedTools: undefined }),
+    });
+  }
+
+  /** One unstreamed request. */
+  private generate(config: SmolConfig): Promise<Result<PromptResult>> {
+    const request = this.buildRequest(config);
     const signal = this.getAbortSignal(config);
-    const request = {
-      ...this.buildRequest(config),
-      stream: config.stream || false,
-    };
     if (signal) {
       request.config = { ...request.config, abortSignal: signal };
     }
-    const hasTools = config.tools && config.tools.length > 0;
-    const hasStructuredResponse = !!config.responseFormat;
-    if (!(hasTools && hasStructuredResponse)) {
-      // Unless we have both tools and structured response,
-      // we can make a single request and return immediately
-      return this.__textSync(request);
-    }
-
-    // Google Gemini does not support combining function calling with
-    // responseMimeType 'application/json'. When tools are present, we
-    // make two requests instead
-    /*********** TOOL CALL REQUEST ************/
-    this.logger.debug(
-      "Detected both tool calls and structured response in call to Google Gemini. Making separate request to Google Gemini for tool calls.",
-    );
-    this.statelogClient?.debug(
-      "Detected both tool calls and structured response in call to Google Gemini. Making separate request to Google Gemini for tool calls.",
-      {
-        contents: request.contents,
-        tools: config.tools,
-        responseFormat: config.responseFormat?.toJSONSchema(),
-      },
-    );
-    const toolRequest = {
-      ...request,
-      config: {
-        ...request.config,
-        responseMimeType: undefined,
-        responseJsonSchema: undefined,
-      },
-    };
-    const toolResult = await this.__textSync(toolRequest);
-    if (!toolResult.success) {
-      return toolResult;
-    }
-    if (toolResult.value.toolCalls.length > 0) {
-      this.logger.debug(
-        "Tool calls detected. Returning tool calls without making second request for structured response.",
-      );
-      this.statelogClient?.debug(
-        "Tool calls detected in Google Gemini response, skipping structured response request",
-        {
-          toolCalls: toolResult.value.toolCalls,
-        },
-      );
-      return toolResult;
-    }
-    if (!toolResult.value.output) {
-      this.statelogClient?.debug(
-        "No output or tool calls detected in Google Gemini response",
-        {
-          response: toolResult.value,
-        },
-      );
-      throw new Error(
-        "No output or tool calls detected in Google Gemini response. This should not happen.",
-      );
-    }
-
-    this.logger.debug(
-      "No tool calls detected. Making second request to Google Gemini for structured response.",
-    );
-    this.statelogClient?.debug(
-      "No tool calls detected in Google Gemini response. Making second request for structured response.",
-      {
-        response: toolResult.value,
-      },
-    );
-
-    /*********** STRUCTURED OUTPUT REQUEST ************/
-    const message = userMessage(
-      `Please return this output in the specified structured format. Output: ${toolResult.value.output}`,
-    );
-    const messages = [message.toGoogleMessage()];
-
-    const responseRequest = {
-      ...request,
-      config: {
-        ...request.config,
-        tools: undefined,
-      },
-      messages,
-    };
-    const responseResult = await this.__textSync(responseRequest);
-    if (!responseResult.success) {
-      return responseResult;
-    }
-    const thinkingBlocks = [
-      ...(toolResult.value.thinkingBlocks || []),
-      ...(responseResult.value.thinkingBlocks || []),
-    ];
-
-    const structuredResult: PromptResult = {
-      output: responseResult.value.output,
-      // if there were tool calls, we would have returned already, so we know these are empty
-      toolCalls: [],
-      ...(thinkingBlocks.length > 0 && { thinkingBlocks }),
-      usage: addTokenUsage(toolResult.value.usage, responseResult.value.usage),
-      cost: addCosts(toolResult.value.cost, responseResult.value.cost),
-      model: request.model as ModelName,
-      // The structured-output request is the final turn, so its stop reason wins.
-      stopReason: responseResult.value.stopReason,
-    };
-    if (responseResult.value.rawStopReason) {
-      structuredResult.rawStopReason = responseResult.value.rawStopReason;
-    }
-    return success(structuredResult);
+    return this.__textSync(request);
   }
 
   async __textSync(request: GeneratedRequest): Promise<Result<PromptResult>> {
@@ -645,6 +557,7 @@ export class SmolGoogle extends BaseClient implements SmolClient {
     );
     this.statelogClient?.promptResponse(result as any);
 
+    throwIfPromptBlocked(result);
     for (const candidate of result.candidates || []) {
       const finishReason = (candidate as any).finishReason;
       if (finishReason === "SAFETY" || finishReason === "PROHIBITED_CONTENT") {
@@ -768,12 +681,18 @@ export class SmolGoogle extends BaseClient implements SmolClient {
 
     let content = "";
     const streamedCalls: StreamedCall[] = [];
+    // What a web search found, which can be spread over the last chunks.
+    let grounding: object | undefined;
     const thinkingBlocks: ThinkingBlock[] = [];
     let usage: TokenUsage | undefined;
     let cost: CostEstimate | undefined;
     let rawStopReason: string | undefined;
 
     for await (const chunk of this.readStream(stream, signal, finishesReply)) {
+      throwIfPromptBlocked(chunk);
+      for (const candidate of chunk.candidates ?? []) {
+        grounding = { ...grounding, ...candidate.groundingMetadata };
+      }
       // Extract usage metadata from chunks
       if (chunk.usageMetadata) {
         const usageAndCost = this.calculateUsageAndCost(chunk.usageMetadata);
@@ -831,12 +750,24 @@ export class SmolGoogle extends BaseClient implements SmolClient {
       yield { type: "tool_call", toolCall };
     }
 
+    const { results: hostedToolResults, cost: finalCost } = applyHostedToolCost(
+      parseGoogleHostedTools(
+        { candidates: [{ groundingMetadata: grounding }] },
+        "google",
+        this.getModel(),
+      ),
+      cost,
+      this.getModel(),
+      this.config.modelData,
+    );
+
     const result: PromptResult = {
       output: content || null,
       toolCalls,
       ...(thinkingBlocks.length > 0 && { thinkingBlocks }),
+      ...(hostedToolResults.length > 0 && { hostedToolResults }),
       usage,
-      cost,
+      cost: finalCost,
       model: request.model as ModelName,
       stopReason: normalizeGoogleStopReason(rawStopReason, toolCalls.length > 0),
     };

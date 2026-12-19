@@ -1,3 +1,5 @@
+import type { SmolErrorOptions } from "../smolError.js";
+
 /**
  * Best-effort extraction of HTTP status and headers from a provider SDK error.
  *
@@ -126,6 +128,21 @@ export function extractHttpErrorFields(error: unknown): HttpErrorFields {
   }
 
   return fields;
+}
+
+/** The fields of an OpenAI SDK error: the HTTP ones, and the provider's
+ *  machine-readable `code` and `param`. A compatible server can send a number
+ *  as the code, which says no more than the status. */
+export function openAIErrorFields(error: {
+  code?: unknown;
+  param?: unknown;
+}): SmolErrorOptions {
+  return {
+    ...extractHttpErrorFields(error),
+    ...(typeof error.code === "string" && { code: error.code }),
+    ...(typeof error.param === "string" && { param: error.param }),
+    cause: error,
+  };
 }
 
 function extractRequestId(

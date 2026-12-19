@@ -33,13 +33,9 @@ import { WEB_SEARCH, webSearchResult, applyHostedToolCost } from "../util/hosted
 import { zodToAnthropicTool } from "../util/tool.js";
 import { responseFormatToJsonSchema } from "../util/jsonSchema.js";
 import { normalizeAnthropicStopReason } from "../util/stopReason.js";
-import {
-  SmolContentPolicyError,
-  SmolContextWindowExceededError,
-  SmolOverloadedError,
-  smolErrorForStatus,
-} from "../smolError.js";
+import { SmolContentPolicyError, SmolOverloadedError } from "../smolError.js";
 import { extractHttpErrorFields } from "../util/httpError.js";
+import { providerError } from "../util/providerError.js";
 import { BaseClient } from "./baseClient.js";
 import {
   addStreamEvent,
@@ -60,6 +56,20 @@ import {
 } from "../util/hiddenTools.js";
 
 const DEFAULT_MAX_TOKENS = 4096;
+
+/** The most `max_tokens` the SDK sends in an unstreamed request. Above it, the
+ *  SDK expects the reply to take over 10 minutes and refuses to try. */
+const MAX_UNSTREAMED_TOKENS = 21_333;
+
+/** The smallest thinking budget Anthropic accepts. */
+const MIN_THINKING_BUDGET = 1024;
+
+/** Tokens kept for the answer when a thinking budget meets the caller's cap:
+ *  an eighth of it, and never fewer than 256. The llama.cpp plugin and
+ *  Agency's MLX server use the same rule. */
+function answerReserve(maxTokens: number): number {
+  return Math.max(256, Math.floor(maxTokens / 8));
+}
 
 // Normalize an Anthropic message's content to a block array for merging.
 // Array content is passed through; a non-empty string becomes a single text
@@ -143,6 +153,12 @@ export function withToolSwitches(
   return out;
 }
 
+/** The fields of a usage object that hold a value. A `message_delta` sends
+ *  null for what `message_start` already gave. */
+function definedFields(usage: object | undefined): object {
+  return Object.fromEntries(Object.entries(usage ?? {}).filter(([, value]) => value != null));
+}
+
 /** The SDK's per-request options: the abort signal, and the beta header
  *  when the request needs one. */
 function requestOptions(
@@ -211,6 +227,12 @@ export function anthropicWebSearchEntries(hostedTools?: string[]): any[] {
   return [];
 }
 
+/** The results in a `web_search_tool_result` block. A search that failed has
+ *  one error object there in place of a list. */
+function searchResults(block: any): any[] {
+  return Array.isArray(block.content) ? block.content : [];
+}
+
 export function parseAnthropicHostedTools(
   response: any,
   provider: string,
@@ -229,7 +251,7 @@ export function parseAnthropicHostedTools(
     } else if (block.type === "web_search_tool_result") {
       raw.push(block);
       // content items are web_search_result entries; an error variant has no url.
-      for (const r of block.content || []) {
+      for (const r of searchResults(block)) {
         if (r && typeof r.url === "string") {
           sources.push({ url: r.url, title: r.title });
         }
@@ -442,7 +464,8 @@ export class SmolAnthropic extends BaseClient implements SmolClient {
     output_tokens: number;
     cache_read_input_tokens?: number | null;
     cache_creation_input_tokens?: number | null;
-  }): { usage?: TokenUsage; cost?: CostEstimate } {
+    output_tokens_details?: { thinking_tokens: number } | null;
+  }): { usage: TokenUsage; cost?: CostEstimate } {
     const cacheRead = usageData.cache_read_input_tokens ?? 0;
     const cacheCreation = usageData.cache_creation_input_tokens ?? 0;
     const usage: TokenUsage = {
@@ -454,6 +477,10 @@ export class SmolAnthropic extends BaseClient implements SmolClient {
         cacheCreation +
         usageData.output_tokens,
     };
+    const thinking = usageData.output_tokens_details?.thinking_tokens ?? 0;
+    if (thinking > 0) {
+      usage.reasoningTokens = thinking;
+    }
     if (cacheRead > 0) {
       usage.cachedInputTokens = cacheRead;
     }
@@ -468,6 +495,7 @@ export class SmolAnthropic extends BaseClient implements SmolClient {
     system: string | SystemBlock[] | undefined;
     messages: MessageParam[];
     tools: Tool[] | undefined;
+    maxTokens: number;
     thinking: ThinkingParam | undefined;
     outputConfig: OutputConfig | undefined;
     temperature: number | undefined;
@@ -538,7 +566,11 @@ export class SmolAnthropic extends BaseClient implements SmolClient {
     // Normalize the user's provider-agnostic thinking/effort config into the
     // shape this specific model accepts. Both `thinking.enabled` and
     // `reasoningEffort` are treated as a request to think.
-    const { thinking: resolvedThinking, outputConfig: effortConfig } = this.resolveThinking(config);
+    const {
+      thinking: resolvedThinking,
+      outputConfig: effortConfig,
+      maxTokens,
+    } = this.resolveThinking(config);
     const thinking = withSummarizedDisplay(
       resolvedThinking,
       config.reasoningSummary === true,
@@ -574,6 +606,7 @@ export class SmolAnthropic extends BaseClient implements SmolClient {
 
     return {
       ...finalRequest,
+      maxTokens,
       thinking,
       outputConfig,
       temperature,
@@ -590,12 +623,14 @@ export class SmolAnthropic extends BaseClient implements SmolClient {
   private resolveThinking(config: SmolConfig): {
     thinking: ThinkingParam | undefined;
     outputConfig: OutputConfig | undefined;
+    maxTokens: number;
   } {
+    const maxTokens = config.maxTokens ?? DEFAULT_MAX_TOKENS;
     const wantsThinking = config.thinking?.enabled === true;
     const effort = config.reasoningEffort;
 
     if (!wantsThinking && !effort) {
-      return { thinking: undefined, outputConfig: undefined };
+      return { thinking: undefined, outputConfig: undefined, maxTokens };
     }
 
     if (thinkingStyleFor(this.getModel(), config.modelData ?? this.config.modelData) === "adaptive") {
@@ -603,6 +638,7 @@ export class SmolAnthropic extends BaseClient implements SmolClient {
       return {
         thinking: { type: "adaptive" },
         outputConfig: effort ? { effort } : undefined,
+        maxTokens,
       };
     }
 
@@ -612,28 +648,39 @@ export class SmolAnthropic extends BaseClient implements SmolClient {
       medium: 5000,
       high: 10000,
     } as const;
-    const budget_tokens = wantsThinking
+    const wanted = wantsThinking
       ? (config.thinking?.budgetTokens ?? 5000)
       : reasoningBudgetMap[effort!];
+    return { ...this.fitBudget(wanted, config.maxTokens), outputConfig: undefined };
+  }
 
-    return {
-      thinking: { type: "enabled", budget_tokens },
-      outputConfig: undefined,
-    };
+  /** A thinking budget that fits under `max_tokens`, as Anthropic requires.
+   *  The caller's own cap is never raised: the budget comes down to leave
+   *  room for an answer, and with no room for the smallest budget the model
+   *  does not think. With no cap set, the answer gets the default on top of
+   *  the budget. */
+  private fitBudget(
+    wanted: number,
+    cap: number | undefined,
+  ): { thinking: ThinkingParam | undefined; maxTokens: number } {
+    if (cap === undefined) {
+      const thinking = { type: "enabled", budget_tokens: wanted } as const;
+      return { thinking, maxTokens: wanted + DEFAULT_MAX_TOKENS };
+    }
+    const budget_tokens = Math.min(wanted, cap - answerReserve(cap));
+    if (budget_tokens < MIN_THINKING_BUDGET) {
+      this.logger.warn(
+        `maxTokens ${cap} leaves no room for ${this.getModel()} to think; sending the request without thinking.`,
+      );
+      return { thinking: undefined, maxTokens: cap };
+    }
+    return { thinking: { type: "enabled", budget_tokens }, maxTokens: cap };
   }
 
   protected override rethrowAsSmolError(error: unknown): never {
     if (error instanceof Anthropic.APIError) {
       const http = { ...extractHttpErrorFields(error), cause: error };
       const msg = error.message.toLowerCase();
-      if (
-        msg.includes("prompt is too long") ||
-        msg.includes("context length") ||
-        msg.includes("context window") ||
-        msg.includes("too many tokens")
-      ) {
-        throw new SmolContextWindowExceededError(error.message, http);
-      }
       if (
         msg.includes("content policy") ||
         msg.includes("usage policies") ||
@@ -645,44 +692,44 @@ export class SmolAnthropic extends BaseClient implements SmolClient {
       if (isBareInvalidRequest(error)) {
         throw new SmolOverloadedError(error.message, http);
       }
-      throw smolErrorForStatus(error.message, http);
+      throw providerError(error.message, http);
     }
     throw error;
   }
 
-  async _textSync(config: SmolConfig): Promise<Result<PromptResult>> {
-    const { system, messages, tools, thinking, outputConfig, temperature, betas } =
+  /** The body of a request, the same streamed or not, and the beta headers
+   *  it needs. */
+  private requestBody(config: SmolConfig): { body: any; betas: string[] } {
+    const { system, messages, tools, maxTokens, thinking, outputConfig, temperature, betas } =
       this.buildRequest(config);
-
-    let debugData = {
+    const body = {
       model: this.getModel(),
-      max_tokens: config.maxTokens ?? DEFAULT_MAX_TOKENS,
+      max_tokens: maxTokens,
       messages,
-      system,
-      tools,
-      thinking,
-      output_config: outputConfig,
+      ...(system && { system }),
+      ...(tools && { tools }),
+      ...(thinking && { thinking }),
+      ...(outputConfig && { output_config: outputConfig }),
+      ...(temperature !== undefined && { temperature }),
+      ...(config.rawAttributes || {}),
     };
-    this.logger.debug("Sending request to Anthropic:", redactAttachments(debugData));
-    this.statelogClient?.promptRequest(debugData);
+    return { body, betas };
+  }
+
+  async _textSync(config: SmolConfig): Promise<Result<PromptResult>> {
+    const { body, betas } = this.requestBody(config);
+    if (body.max_tokens > MAX_UNSTREAMED_TOKENS) {
+      return this.resultOfStream(config);
+    }
+
+    this.logger.debug("Sending request to Anthropic:", redactAttachments(body));
+    this.statelogClient?.promptRequest(body);
 
     const signal = this.getAbortSignal(config);
     let response;
     try {
       response = await this.client.messages.create(
-        {
-          model: this.getModel(),
-          max_tokens: config.maxTokens ?? DEFAULT_MAX_TOKENS,
-          messages,
-          ...(system && { system }),
-          ...(tools && { tools }),
-          ...(thinking && { thinking }),
-          ...(outputConfig && { output_config: outputConfig }),
-          // Undefined when unset or unsupported; JSON drops the key.
-          temperature,
-          ...(config.rawAttributes || {}),
-          stream: false,
-        } as any,
+        { ...body, stream: false },
         requestOptions(signal, betas),
       );
     } catch (error) {
@@ -749,41 +796,15 @@ export class SmolAnthropic extends BaseClient implements SmolClient {
   }
 
   async *_textStream(config: SmolConfig): AsyncGenerator<StreamChunk> {
-    const { system, messages, tools, thinking, outputConfig, temperature, betas } =
-      this.buildRequest(config);
-
-    const streamDebugData = {
-      model: this.model,
-      max_tokens: config.maxTokens ?? DEFAULT_MAX_TOKENS,
-      messages,
-      system,
-      tools,
-      thinking,
-      output_config: outputConfig,
-    };
-    this.logger.debug(
-      "Sending streaming request to Anthropic:",
-      redactAttachments(streamDebugData),
-    );
-    this.statelogClient?.promptRequest(streamDebugData);
+    const { body, betas } = this.requestBody(config);
+    this.logger.debug("Sending streaming request to Anthropic:", redactAttachments(body));
+    this.statelogClient?.promptRequest(body);
 
     const signal = this.getAbortSignal(config);
     let stream;
     try {
       stream = await this.client.messages.create(
-        {
-          model: this.model,
-          max_tokens: config.maxTokens ?? DEFAULT_MAX_TOKENS,
-          messages,
-          ...(system && { system }),
-          ...(tools && { tools }),
-          ...(thinking && { thinking }),
-          ...(outputConfig && { output_config: outputConfig }),
-          // Undefined when unset or unsupported; JSON drops the key.
-          temperature,
-          ...(config.rawAttributes || {}),
-          stream: true,
-        } as any,
+        { ...body, stream: true },
         requestOptions(signal, betas),
       );
     } catch (error) {
@@ -816,10 +837,8 @@ export class SmolAnthropic extends BaseClient implements SmolClient {
     const webSearchCitations: WebSearchCitation[] = [];
     const webSearchRaw: any[] = [];
     let webSearchRequests: number | undefined;
-    let inputTokens = 0;
-    let cacheReadTokens = 0;
-    let cacheCreationTokens = 0;
-    let outputTokens = 0;
+    // message_start gives the input side, message_delta the output side.
+    let streamedUsage = { input_tokens: 0, output_tokens: 0 };
     let rawStopReason: string | undefined;
     // Every block as the API sent it, for the record a reply keeps when the
     // rebuild would reorder it.
@@ -832,10 +851,7 @@ export class SmolAnthropic extends BaseClient implements SmolClient {
     )) {
       addStreamEvent(streamedBlocks, event);
       if (event.type === "message_start") {
-        const u = event.message.usage;
-        inputTokens = u.input_tokens;
-        cacheReadTokens = u.cache_read_input_tokens ?? 0;
-        cacheCreationTokens = u.cache_creation_input_tokens ?? 0;
+        streamedUsage = { ...streamedUsage, ...definedFields(event.message.usage) };
       } else if (event.type === "content_block_start") {
         if (event.content_block.type === "tool_use") {
           toolBlocks.set(event.index, {
@@ -857,7 +873,7 @@ export class SmolAnthropic extends BaseClient implements SmolClient {
           // Server tool results arrive whole (no deltas). Collect sources and
           // keep the raw block so the final `done` result matches _textSync.
           webSearchRaw.push(event.content_block);
-          for (const r of event.content_block.content || []) {
+          for (const r of searchResults(event.content_block)) {
             if (r && typeof r.url === "string") {
               webSearchSources.push({ url: r.url, title: r.title });
             }
@@ -933,16 +949,7 @@ export class SmolAnthropic extends BaseClient implements SmolClient {
         if (event.delta?.stop_reason) {
           rawStopReason = event.delta.stop_reason;
         }
-        outputTokens = event.usage.output_tokens;
-        // Defensive: in practice Anthropic only sends cache fields on
-        // message_start, but read them here too so we don't miss an
-        // update if the SDK changes.
-        if (event.usage.cache_read_input_tokens != null) {
-          cacheReadTokens = event.usage.cache_read_input_tokens;
-        }
-        if (event.usage.cache_creation_input_tokens != null) {
-          cacheCreationTokens = event.usage.cache_creation_input_tokens;
-        }
+        streamedUsage = { ...streamedUsage, ...definedFields(event.usage) };
         // Billable web-search count, for hosted-tool cost on the done result.
         if (event.usage.server_tool_use?.web_search_requests != null) {
           webSearchRequests = event.usage.server_tool_use.web_search_requests;
@@ -953,7 +960,10 @@ export class SmolAnthropic extends BaseClient implements SmolClient {
     this.logger.debug("Streaming response completed from Anthropic");
     this.statelogClient?.promptResponse({
       content,
-      usage: { inputTokens, outputTokens },
+      usage: {
+        inputTokens: streamedUsage.input_tokens,
+        outputTokens: streamedUsage.output_tokens,
+      },
     });
 
     const toolCalls: ToolCall[] = [];
@@ -967,19 +977,8 @@ export class SmolAnthropic extends BaseClient implements SmolClient {
       thinkingBlockMap.values(),
     ).map((block) => ({ ...block, provider: this.blockProvider() }));
 
-    const usage: TokenUsage = {
-      inputTokens,
-      outputTokens,
-      totalTokens:
-        inputTokens + cacheReadTokens + cacheCreationTokens + outputTokens,
-    };
-    if (cacheReadTokens > 0) {
-      usage.cachedInputTokens = cacheReadTokens;
-    }
-    if (cacheCreationTokens > 0) {
-      usage.cacheCreationInputTokens = cacheCreationTokens;
-    }
-    let cost = this.model.calculateCost(usage) ?? undefined;
+    const { usage, cost: tokenCost } = this.calculateUsageAndCost(streamedUsage);
+    let cost = tokenCost;
 
     // Fold hosted-tool (web search) results into the done result so the
     // streaming path reports the same `hostedToolResults` shape as _textSync.
