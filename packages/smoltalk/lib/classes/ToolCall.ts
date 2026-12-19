@@ -1,4 +1,3 @@
-import { EgonLog } from "../util/logger.js";
 import { z } from "zod";
 import { getLogger } from "../util/logger.js";
 import { FunctionCall } from "@google/genai";
@@ -11,20 +10,39 @@ export const ToolCallJSONSchema = z.object({
   // Google Gemini 3 attaches an encrypted thought signature to the same part as
   // the function call; it must be echoed back verbatim during tool use.
   thoughtSignature: z.string().optional(),
+  invalidArguments: z.string().optional(),
 });
 
 export type ToolCallJSON = z.infer<typeof ToolCallJSONSchema>;
 
 export type ToolCallOptions = {
   thoughtSignature?: string;
+  /** See `ToolCall.invalidArguments`. */
+  invalidArguments?: string;
 };
+
+/** The arguments in a provider's JSON text, or undefined when the text is not
+ *  a JSON object. No text means no arguments: that is how a stream sends a
+ *  call to a tool that takes none. */
+function parseArguments(text: string): Record<string, any> | undefined {
+  if (text.trim() === "") {
+    return {};
+  }
+  try {
+    const parsed = JSON.parse(text);
+    const isObject = typeof parsed === "object" && parsed !== null && !Array.isArray(parsed);
+    return isObject ? parsed : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 export class ToolCall {
   private _id: string;
   private _name: string;
   private _arguments: Record<string, any>;
   private _thoughtSignature?: string;
-  private logger: EgonLog;
+  private _invalidArguments?: string;
 
   constructor(
     id: string,
@@ -35,25 +53,27 @@ export class ToolCall {
     this._id = id;
     this._name = name;
     this._thoughtSignature = options.thoughtSignature;
-    this.logger = getLogger();
-    if (typeof args === "string") {
-      try {
-        this._arguments = JSON.parse(args);
-      } catch (e) {
-        this.logger.error(
-          `Failed to parse arguments for ToolCall ${name} with id ${id}:`,
-          e,
-          args,
-        );
-        this.logger.debug(
-          "Falling back to empty arguments object for ToolCall",
-          { name, id, rawArgs: args },
-        );
-        this._arguments = {};
-      }
-    } else {
+    this._invalidArguments = options.invalidArguments;
+    if (typeof args !== "string") {
       this._arguments = args;
+      return;
     }
+    const parsed = parseArguments(args);
+    this._arguments = parsed ?? {};
+    if (parsed === undefined) {
+      this._invalidArguments = args;
+      getLogger().error(`The arguments for ToolCall ${name} with id ${id} are not a JSON object.`);
+      // The text can hold secrets or file contents, so it goes to debug only.
+      getLogger().debug(`Arguments that failed to parse for ToolCall ${id}:`, args);
+    }
+  }
+
+  /** This call with other arguments, and everything else it carries. */
+  withArguments(args: Record<string, any>): ToolCall {
+    return new ToolCall(this._id, this._name, args, {
+      thoughtSignature: this._thoughtSignature,
+      invalidArguments: this._invalidArguments,
+    });
   }
 
   get id(): string {
@@ -72,6 +92,13 @@ export class ToolCall {
     return this._thoughtSignature;
   }
 
+  /** The text the model sent as arguments, when it was not a JSON object,
+   *  such as a call cut off partway. `arguments` is `{}` then. Do not run
+   *  such a call: tell the model its arguments did not arrive. */
+  get invalidArguments(): string | undefined {
+    return this._invalidArguments;
+  }
+
   toJSON(): ToolCallJSON {
     return {
       id: this._id,
@@ -79,6 +106,9 @@ export class ToolCall {
       arguments: this._arguments,
       ...(this._thoughtSignature !== undefined && {
         thoughtSignature: this._thoughtSignature,
+      }),
+      ...(this._invalidArguments !== undefined && {
+        invalidArguments: this._invalidArguments,
       }),
     };
   }
@@ -94,6 +124,7 @@ export class ToolCall {
     }
     return new ToolCall(result.data.id, result.data.name, result.data.arguments, {
       thoughtSignature: result.data.thoughtSignature,
+      invalidArguments: result.data.invalidArguments,
     });
   }
 
@@ -105,6 +136,15 @@ export class ToolCall {
         name: this.name,
         arguments: JSON.stringify(this.arguments),
       },
+    };
+  }
+
+  /** Ollama takes a call's arguments as an object, where OpenAI takes JSON
+   *  text. */
+  toOllama(): any {
+    return {
+      ...(this._id !== "" && { id: this._id }),
+      function: { name: this.name, arguments: this.arguments },
     };
   }
 

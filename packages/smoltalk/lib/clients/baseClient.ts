@@ -5,7 +5,7 @@ import {
 } from "./validationRetry.js";
 import { getLogger } from "../util/logger.js";
 import { ModelName } from "../models.js";
-import { SmolStructuredOutputError } from "../smolError.js";
+import { SmolError, SmolStructuredOutputError } from "../smolError.js";
 import { getStatelogClient, StatelogClient } from "../statelogClient.js";
 import { stripCodeFence } from "../util/util.js";
 import {
@@ -37,6 +37,12 @@ import { z } from "zod";
 import { withReasoningText, type ReplayTarget } from "../util/reasoning.js";
 
 const DEFAULT_NUM_RETRIES = 2;
+
+/** The error for a stream that stopped before the event that finishes a
+ *  reply. It says "stream ended" so a caller that sorts transport drops by
+ *  message (Agency does) can retry it. */
+export const STREAM_ENDED_EARLY =
+  "The response stream ended before the response finished.";
 
 export type ClientAttachmentCapabilities = {
   /** Non-audio attachment modalities this client's serializers can render. */
@@ -151,6 +157,82 @@ export class BaseClient implements SmolClient {
       (err instanceof Error && err.name === "TimeoutError")
     );
   }
+
+  /** Whether a call failed because it was aborted. The signal is checked
+   *  too, because the OpenAI and Anthropic SDKs throw their own abort error,
+   *  which has no name of its own. */
+  private wasAborted(err: unknown, config: SmolConfig): boolean {
+    return this.isAbortError(err) || config.abortSignal?.aborted === true;
+  }
+
+  /** Throw a provider's error as the SmolError that fits it. Each client
+   *  overrides this with its provider's codes and messages. */
+  protected rethrowAsSmolError(error: unknown): never {
+    throw error;
+  }
+
+  /** Whether a stream that ends with no finish event was cut off. A client
+   *  for servers that may never send one overrides this with false: its
+   *  stream then ends as a reply, with a warning. */
+  protected alwaysSendsFinish(): boolean {
+    return true;
+  }
+
+  /**
+   * A provider's stream events, read so that a reply which did not finish
+   * never looks like one that did. Every client reads its stream through
+   * this, and says which event finishes a reply.
+   *
+   * - A provider error partway through is thrown as a SmolError.
+   * - An abort is thrown as an abort. The OpenAI and Anthropic SDKs end
+   *   their streams quietly when the signal fires.
+   * - A stream that ends with no finish event throws STREAM_ENDED_EARLY.
+   */
+  protected async *readStream<Event>(
+    stream: AsyncIterable<Event>,
+    signal: AbortSignal | undefined,
+    finishes: (event: Event) => boolean,
+  ): AsyncGenerator<Event> {
+    let finished = false;
+    try {
+      for await (const event of stream) {
+        finished ||= finishes(event);
+        yield event;
+      }
+    } catch (error) {
+      this.throwStreamError(error);
+    }
+    if (finished) {
+      // Even when the signal fired a moment later: the reply is whole, and
+      // it was paid for.
+      return;
+    }
+    if (signal?.aborted) {
+      throw new DOMException("Request was aborted", "AbortError");
+    }
+    if (this.alwaysSendsFinish()) {
+      throw new SmolError(STREAM_ENDED_EARLY);
+    }
+    getLogger().warn(
+      `${this.config.provider} ended its stream without saying the reply finished. The reply may be cut short.`,
+    );
+  }
+
+  private throwStreamError(error: unknown): never {
+    if (this.isAbortError(error)) {
+      throw error;
+    }
+    try {
+      this.rethrowAsSmolError(error);
+    } catch (mapped) {
+      if (mapped instanceof SmolError) {
+        throw mapped;
+      }
+      const message = mapped instanceof Error ? mapped.message : String(mapped);
+      throw new SmolError(message, { cause: mapped });
+    }
+  }
+
   text(
     promptConfig: SmolConfig & { stream: true },
   ): AsyncGenerator<StreamChunk>;
@@ -305,7 +387,7 @@ export class BaseClient implements SmolClient {
       }
       return success(this.finishResult(result.value, newSmolConfig));
     } catch (err) {
-      if (this.isAbortError(err)) {
+      if (this.wasAborted(err, promptConfig)) {
         this.statelogClient?.debug("Request aborted or timed out", {
           reason: "Request was aborted",
           promptConfig,
@@ -347,9 +429,7 @@ export class BaseClient implements SmolClient {
         toolCallId: toolCall.id,
         keys: repairedKeys,
       });
-      return new ToolCall(toolCall.id, toolCall.name, args, {
-        thoughtSignature: toolCall.thoughtSignature,
-      });
+      return toolCall.withArguments(args);
     });
   }
 
@@ -680,7 +760,7 @@ export class BaseClient implements SmolClient {
         yield this.repairChunk(chunk, newSmolConfig);
       }
     } catch (err) {
-      if (this.isAbortError(err)) {
+      if (this.wasAborted(err, config)) {
         this.statelogClient?.debug("Streaming request aborted or timed out", {
           reason: "Request was aborted",
           newSmolConfig,

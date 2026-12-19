@@ -1,6 +1,8 @@
 import { describe, it, expect } from "vitest";
 import { SmolOllama } from "./ollama.js";
-import { userMessage, imagePart } from "../classes/message/index.js";
+import { z } from "zod";
+import { ToolCall } from "../classes/ToolCall.js";
+import { assistantMessage, imagePart, toolMessage, userMessage } from "../classes/message/index.js";
 
 describe("Ollama client routes through toOllamaMessage", () => {
   it("sends images in the request's images field", async () => {
@@ -75,5 +77,31 @@ describe("Ollama client maxTokens", () => {
       messages: [userMessage("hi")],
     } as any);
     expect(captured.options).toBeUndefined();
+  });
+});
+
+describe("Ollama client tool calls", () => {
+  it("sends the tool's parameters, and past calls with object arguments", async () => {
+    const client = new SmolOllama({ model: "qwen3", messages: [] } as any);
+    let captured: any;
+    (client as any).client = {
+      chat: async (req: any) => {
+        captured = req;
+        return { message: { content: "ok" }, done: true };
+      },
+    };
+    await client._textSync({
+      model: "qwen3",
+      messages: [
+        userMessage("read x"),
+        assistantMessage("", { toolCalls: [new ToolCall("c1", "read", { path: "x" })] }),
+        toolMessage("data", { tool_call_id: "c1", name: "read" }),
+      ],
+      tools: [{ name: "read", schema: z.object({ path: z.string() }) }],
+    } as any);
+    expect(captured.tools[0].function.parameters.properties).toEqual({ path: { type: "string" } });
+    expect(captured.messages[1].tool_calls).toEqual([
+      { id: "c1", function: { name: "read", arguments: { path: "x" } } },
+    ]);
   });
 });

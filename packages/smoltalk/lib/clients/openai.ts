@@ -287,7 +287,7 @@ export class SmolOpenAi extends BaseClient implements SmolClient {
     return request;
   }
 
-  private rethrowAsSmolError(error: unknown): never {
+  protected override rethrowAsSmolError(error: unknown): never {
     if (error instanceof OpenAI.APIError) {
       const http = { ...extractHttpErrorFields(error), cause: error };
       if (error.code === "context_length_exceeded") {
@@ -451,7 +451,11 @@ export class SmolOpenAi extends BaseClient implements SmolClient {
     let rawUsage: any;
     const annotations: unknown[] = [];
 
-    for await (const chunk of completion) {
+    for await (const chunk of this.readStream(
+      completion as AsyncIterable<OpenAI.Chat.ChatCompletionChunk>,
+      signal,
+      (event) => Boolean(event.choices?.[0]?.finish_reason),
+    )) {
       servedBy ??= this.readServedBy(chunk);
       const chunkFinish = chunk.choices?.[0]?.finish_reason;
       if (chunkFinish) rawStopReason = chunkFinish;

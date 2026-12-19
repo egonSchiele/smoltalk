@@ -110,3 +110,29 @@ describe("ToolCall", () => {
     });
   });
 });
+
+describe("ToolCall arguments that are not a JSON object", () => {
+  it.each(['{"path":"/tmp', "null", "[1]", '"text"'])("marks %s and runs with no arguments", (text) => {
+    const call = new ToolCall("id", "read", text);
+    expect(call.arguments).toEqual({});
+    expect(call.invalidArguments).toBe(text);
+  });
+
+  it.each(["", "  ", "{}"])("reads %j as a call with no arguments", (text) => {
+    const call = new ToolCall("id", "now", text);
+    expect(call.arguments).toEqual({});
+    expect(call.invalidArguments).toBeUndefined();
+    expect(call.toJSON()).not.toHaveProperty("invalidArguments");
+  });
+
+  it("keeps the mark through save, load and new arguments", () => {
+    const saved = JSON.parse(JSON.stringify(new ToolCall("id", "read", "{", { thoughtSignature: "s" })));
+    const loaded = ToolCall.fromJSON(saved);
+    expect(loaded.invalidArguments).toBe("{");
+    expect(loaded.withArguments({ a: 1 })).toMatchObject({
+      arguments: { a: 1 },
+      invalidArguments: "{",
+      thoughtSignature: "s",
+    });
+  });
+});

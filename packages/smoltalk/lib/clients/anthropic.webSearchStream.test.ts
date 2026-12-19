@@ -60,6 +60,7 @@ async function* fakeWebSearchStream() {
   yield { type: "content_block_stop", index: 2 };
   yield {
     type: "message_delta",
+    delta: { stop_reason: "end_turn" },
     usage: { output_tokens: 5, server_tool_use: { web_search_requests: 1 } },
   };
 }
@@ -147,7 +148,7 @@ describe("SmolAnthropic._textStream web search", () => {
             };
             yield { type: "content_block_stop", index: 0 };
             yield { type: "content_block_stop", index: 0 }; // replayed
-            yield { type: "message_delta", usage: { output_tokens: 1 } };
+            yield { type: "message_delta", delta: { stop_reason: "end_turn" }, usage: { output_tokens: 1 } };
           })(),
       },
     };
@@ -183,7 +184,7 @@ describe("SmolAnthropic._textStream web search", () => {
               delta: { type: "text_delta", text: "hi" },
             };
             yield { type: "content_block_stop", index: 0 };
-            yield { type: "message_delta", usage: { output_tokens: 1 } };
+            yield { type: "message_delta", delta: { stop_reason: "end_turn" }, usage: { output_tokens: 1 } };
           })(),
       },
     };

@@ -23,6 +23,10 @@ import {
  * as on Google, a streamed call with tools leaves the format unenforced.
  */
 export class SmolMlx extends SmolOpenAiCompat {
+  protected override alwaysSendsFinish(): boolean {
+    return true;
+  }
+
   protected resolveClientOptions(config: SmolConfig): {
     apiKey: string;
     baseURL: string;
