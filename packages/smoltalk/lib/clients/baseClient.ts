@@ -1,4 +1,4 @@
-import { assistantMessage } from "../classes/message/index.js";
+import { assistantMessage, type Message } from "../classes/message/index.js";
 import {
   failedValidationMessage,
   returnedUndefinedMessage,
@@ -14,6 +14,7 @@ import {
   SmolClient,
   SmolConfig,
   StreamChunk,
+  combinedSpend,
   success,
   failure,
 } from "../types.js";
@@ -32,6 +33,7 @@ import {
   resolveModelForProvider,
 } from "../models.js";
 import { resolveProvider } from "../util/provider.js";
+import { providerError } from "../util/providerError.js";
 import { isUnconstrainedSchema } from "../util/jsonSchema.js";
 import { z } from "zod";
 import { withReasoningText, type ReplayTarget } from "../util/reasoning.js";
@@ -43,6 +45,13 @@ const DEFAULT_NUM_RETRIES = 2;
  *  message (Agency does) can retry it. */
 export const STREAM_ENDED_EARLY =
   "The response stream ended before the response finished.";
+
+function structuredOutputError(retries: number, reason: string): SmolStructuredOutputError {
+  const attempts = retries + 1;
+  return new SmolStructuredOutputError(
+    `Failed to get valid response after ${attempts} ${attempts === 1 ? "attempt" : "attempts"}: ${reason}`,
+  );
+}
 
 export type ClientAttachmentCapabilities = {
   /** Non-audio attachment modalities this client's serializers can render. */
@@ -239,7 +248,7 @@ export class BaseClient implements SmolClient {
         throw mapped;
       }
       const message = mapped instanceof Error ? mapped.message : String(mapped);
-      throw new SmolError(message, { cause: mapped });
+      throw providerError(message, { cause: mapped });
     }
   }
 
@@ -389,8 +398,7 @@ export class BaseClient implements SmolClient {
     try {
       const result = await this.textWithRetry(
         newSmolConfig,
-        newSmolConfig.responseFormatOptions?.numRetries ||
-          DEFAULT_NUM_RETRIES,
+        newSmolConfig.responseFormatOptions?.numRetries ?? DEFAULT_NUM_RETRIES,
       );
       if (!result.success) {
         return result;
@@ -622,97 +630,109 @@ export class BaseClient implements SmolClient {
     throw direct.error;
   }
 
+  /**
+   * One reply, asked for again up to `retries` times when a strict
+   * `responseFormat` does not fit it. Each retry tells the model what was
+   * wrong. The result counts what every try used.
+   *
+   * Three replies are returned unchecked: one that calls a tool, because only
+   * the final text has to fit; a refusal, because asking again for JSON does
+   * not change the answer; and any reply when the format is not strict.
+   *
+   * A refusal is a `content_filter` reply with text: the model's own words.
+   * A filter that left no text (Gemini's `RECITATION`) gave no answer, so it
+   * fails the check like any other empty reply.
+   */
   async textWithRetry(
     promptConfig: SmolConfig,
     retries: number,
   ): Promise<Result<PromptResult>> {
-    const result = await this._textSync(promptConfig);
-    if (result.success) {
-      // If there are tool calls, return them immediately — format validation
-      // only applies to the final text output, not intermediate tool-call turns.
-      if (result.value.toolCalls.length > 0) {
-        return result;
+    let config = promptConfig;
+    let spent: Pick<PromptResult, "usage" | "cost"> = {};
+    for (let retriesLeft = retries; ; retriesLeft--) {
+      const result = await this._textSync(config);
+      if (!result.success) {
+        throw structuredOutputError(retries, result.error);
       }
-
-      if (
-        !promptConfig.responseFormat ||
-        !promptConfig.responseFormatOptions?.strict
-      ) {
-        return result;
+      spent = combinedSpend(spent, result.value);
+      const reply = { ...result.value, ...spent };
+      const refused = reply.stopReason === "content_filter" && Boolean(reply.output);
+      const unchecked =
+        reply.toolCalls.length > 0 ||
+        refused ||
+        !config.responseFormat ||
+        !config.responseFormatOptions?.strict;
+      if (unchecked) {
+        return success(reply);
       }
-
-      if (!("output" in result.value)) {
-        const retryMessages = [
-          ...promptConfig.messages,
-          returnedUndefinedMessage(),
-        ];
-
-        return this.textWithRetry(
-          { ...promptConfig, messages: retryMessages },
-          retries - 1,
-        );
+      const checked = this.checkFormat(reply, config);
+      if ("output" in checked) {
+        return success({ ...reply, output: checked.output });
       }
+      getLogger().warn(
+        `Response format validation failed (retries left: ${retriesLeft}): `,
+        checked.problem,
+      );
+      this.statelogClient?.debug("Response format validation failed", {
+        retriesLeft,
+        error: checked.problem,
+      });
+      if (retriesLeft <= 0 || checked.askAgain === undefined) {
+        throw structuredOutputError(retries, "Output did not match expected format");
+      }
+      config = { ...config, messages: [...config.messages, ...checked.askAgain] };
+    }
+  }
 
-      const { output, commentary, phase } = result.value;
-      if (
-        output !== null &&
-        promptConfig.responseFormat &&
-        promptConfig.responseFormatOptions?.strict &&
-        retries > 0
-      ) {
-        const allowExtraKeys =
-          promptConfig.responseFormatOptions?.allowExtraKeys ?? false;
+  /** A strict reply's output in the shape of its format, or what is wrong
+   *  with it and the messages that ask the model to fix it. A reply with no
+   *  text (`null`) has nothing to fix. */
+  private checkFormat(
+    reply: PromptResult,
+    config: SmolConfig,
+  ): { output: any } | { problem: string; askAgain?: Message[] } {
+    const { output, commentary, phase } = reply;
+    if (output === undefined) {
+      return { problem: "The reply has no output.", askAgain: [returnedUndefinedMessage()] };
+    }
+    if (output === null) {
+      return { problem: "The reply has no text." };
+    }
+    try {
+      // Strip any ```json … ``` fence before parsing. Models (notably
+      // Anthropic on the prompt-based path) routinely wrap structured
+      // output in a markdown fence; feeding that straight to JSON.parse
+      // throws and burns a retry. stripCodeFence is a no-op on unfenced
+      // JSON, so this is safe for every provider.
+      const parsed = JSON.parse(stripCodeFence(output));
+      return { output: this.extractResponse(config, parsed, config.responseFormat) };
+    } catch (err) {
+      const problem = (err as Error).message;
+      if (err instanceof z.ZodError) {
+        getLogger().warn("Zod error details:", z.prettifyError(err));
+      }
+      return {
+        problem,
+        askAgain: [
+          assistantMessage(output, { commentary, phase }),
+          failedValidationMessage(problem),
+        ],
+      };
+    }
+  }
 
-        try {
-          // Strip any ```json … ``` fence before parsing. Models (notably
-          // Anthropic on the prompt-based path) routinely wrap structured
-          // output in a markdown fence; feeding that straight to JSON.parse
-          // throws and burns a retry. stripCodeFence is a no-op on unfenced
-          // JSON, so this is safe for every provider.
-          const parsed = JSON.parse(stripCodeFence(output));
-          const parseResult = this.extractResponse(
-            promptConfig,
-            parsed,
-            promptConfig.responseFormat,
-          );
-          return success({
-            ...result.value,
-            output: parseResult,
-          });
-        } catch (err) {
-          const errorMessage = (err as Error).message;
-          const logger = getLogger();
-          logger.warn(
-            `Response format validation failed (retries left: ${retries}): `,
-            errorMessage,
-          );
-          if (err instanceof z.ZodError) {
-            logger.warn("Zod error details:", z.prettifyError(err));
-          }
-
-          this.statelogClient?.debug("Response format validation failed", {
-            retriesLeft: retries,
-            error: errorMessage,
-          });
-
-          const retryMessages = [
-            ...promptConfig.messages,
-            assistantMessage(output, { commentary, phase }),
-            failedValidationMessage(errorMessage),
-          ];
-
-          return this.textWithRetry(
-            { ...promptConfig, messages: retryMessages },
-            retries - 1,
-          );
-        }
+  /** The result of a reply read as a stream, for a request the provider
+   *  takes only streamed. The stream throws on every failure, as a sync
+   *  request does. */
+  protected async resultOfStream(config: SmolConfig): Promise<Result<PromptResult>> {
+    for await (const chunk of this._textStream(config)) {
+      if (chunk.type === "done") {
+        return success(chunk.result);
       }
     }
-    const numRetries =
-      promptConfig.responseFormatOptions?.numRetries || DEFAULT_NUM_RETRIES;
-    throw new SmolStructuredOutputError(
-      `Failed to get valid response after ${numRetries} attempts: ${result.success ? "Output did not match expected format" : result.error}`,
-    );
+    // Not reached: the stream ends with `done` or throws. Thrown, like the
+    // real failures, so a caller never sees this one in another form.
+    throw new SmolError(STREAM_ENDED_EARLY);
   }
 
   async _textSync(promptConfig: SmolConfig): Promise<Result<PromptResult>> {

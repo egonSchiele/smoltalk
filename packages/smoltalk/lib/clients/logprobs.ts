@@ -76,7 +76,12 @@ export function openAIChatLogprobParams(
   return { logprobs: true, top_logprobs: top };
 }
 
-export type ResponsesOutputPart = { type: string; text?: string; logprobs?: OpenAILogprob[] };
+export type ResponsesOutputPart = {
+  type: string;
+  text?: string;
+  refusal?: string;
+  logprobs?: OpenAILogprob[];
+};
 /** An item of a Responses API `output`, with the fields a message has.
  *  `phase` says whether a message is a progress note (`commentary`) or the
  *  answer (`final_answer`). */

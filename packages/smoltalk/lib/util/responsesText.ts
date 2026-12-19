@@ -16,6 +16,8 @@ export type ResponsesText = {
   commentary?: string[];
   phase?: MessagePhase;
   logprobs?: TokenLogprob[];
+  /** The model refused, and `output` says so in its words. */
+  refused?: boolean;
 };
 
 /** OpenAI's label on a message. The only code that reads `phase`. Undefined
@@ -30,10 +32,14 @@ export function isCommentary(item: ResponsesOutputItem): boolean {
   return phaseOf(item) === "commentary";
 }
 
-/** A message's text. */
+/** A message's text. A refusal is text too: it is what the model said. */
 export function textOf(item: ResponsesOutputItem): string {
-  const parts = (item.content ?? []).filter((part) => part.type === "output_text");
-  return parts.map((part) => part.text ?? "").join("");
+  const texts = (item.content ?? []).map((part) => (part.type === "refusal" ? part.refusal : part.text));
+  return texts.map((text) => text ?? "").join("");
+}
+
+function isRefusal(item: ResponsesOutputItem): boolean {
+  return (item.content ?? []).some((part) => part.type === "refusal");
 }
 
 /** The answer, and the notes apart from it. A reply of only notes has them
@@ -55,6 +61,7 @@ export function responsesText(output: ResponsesOutputItem[]): ResponsesText {
     commentary: notes.length > 0 ? notes.map(textOf) : undefined,
     phase: phaseOf(answer[answer.length - 1]),
     logprobs: responsesOutputLogprobs(answer),
+    ...(answer.some(isRefusal) && { refused: true }),
   };
 }
 
@@ -69,6 +76,8 @@ export type StreamedMessages = {
   start: (event: Position & { item: ResponsesOutputItem }) => void;
   /** Adds a piece of text, and gives the chunk to send for it. */
   addText: (event: Position & { delta: string }) => StreamChunk;
+  /** Adds a piece of a refusal, and gives the chunk to send for it. */
+  addRefusal: (event: Position & { delta: string }) => StreamChunk;
   addScores: (event: Position & { logprobs?: OpenAILogprob[] }) => void;
   /** A message is finished: its label, if it has one now. Gives the
    *  finished copy, with what it lacks taken from the stream. */
@@ -102,6 +111,12 @@ export function streamedMessages(): StreamedMessages {
       part.text = (part.text ?? "") + event.delta;
       const type = isCommentary(messageAt(event)) ? "commentary" : "text";
       return { type, text: event.delta };
+    },
+    addRefusal: (event) => {
+      const part = partAt(event);
+      part.type = "refusal";
+      part.refusal = (part.refusal ?? "") + event.delta;
+      return { type: "text", text: event.delta };
     },
     addScores: (event) => {
       partAt(event).logprobs = event.logprobs;

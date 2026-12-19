@@ -40,6 +40,16 @@ describe.each(WIRES)("$name streams", (wire) => {
     expect(resultOf(chunks)).toMatchObject({ output: "Hello", usage: { inputTokens: 10, outputTokens: 5 } });
   });
 
+  it("reports usage for a reply that ends at the token limit", async () => {
+    const { chunks } = await readReply(wire, [{ text: "Half" }], "limit");
+    expect(resultOf(chunks)).toMatchObject({
+      output: "Half",
+      stopReason: "length",
+      usage: { inputTokens: 10, outputTokens: 5 },
+    });
+    expect(resultOf(chunks)?.usage?.reasoningTokens).toBe(wire.countsReasoning ? 2 : undefined);
+  });
+
   it("raises a dropped connection instead of returning half a reply", async () => {
     const { chunks, error } = await readReply(wire, [{ text: "Half an ans" }], "dropped");
     expect(resultOf(chunks)).toBeUndefined();

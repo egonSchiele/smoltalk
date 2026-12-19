@@ -1,5 +1,4 @@
 import type { ClientOptions } from "openai";
-import { STREAM_ENDED_EARLY } from "./baseClient.js";
 import { SmolOpenAiResponses } from "./openaiResponses.js";
 import {
   CostEstimate,
@@ -7,9 +6,13 @@ import {
   Result,
   SmolConfig,
   TokenUsage,
-  success,
 } from "../types.js";
-import { SmolError, SmolQuotaError, type SmolErrorOptions } from "../smolError.js";
+import {
+  SmolError,
+  SmolOverloadedError,
+  SmolQuotaError,
+  type SmolErrorOptions,
+} from "../smolError.js";
 import { resolveApiKey } from "../util/provider.js";
 import { getLogger } from "../util/logger.js";
 
@@ -20,6 +23,17 @@ export const OPENAI_SUBSCRIPTION_BASE_URL = "https://api.openai.com/v1";
 /** What a subscription client says when it has no token. */
 export const OPENAI_SUBSCRIPTION_TOKEN_MISSING =
   "No ChatGPT access token provided. Please provide one in the config using apiKey.openAiSubscription, or set the OPENAI_SUBSCRIPTION_TOKEN environment variable.";
+
+/** The plan's own error codes. The workplace limit is not in OpenAI's docs,
+ *  but other clients of this route handle it. The last two mean "try later",
+ *  and can come partway through a stream, where there is no status to say
+ *  so. https://developers.openai.com/siwc/token-sharing-open-source/errors-and-recovery */
+const PLAN_ERRORS: Record<string, typeof SmolQuotaError | typeof SmolOverloadedError | undefined> = {
+  subscription_sharing_usage_limit_exceeded: SmolQuotaError,
+  subscription_sharing_workplace_individual_usage_limit_exceeded: SmolQuotaError,
+  subscription_sharing_usage_unavailable: SmolOverloadedError,
+  subscription_sharing_user_unavailable: SmolOverloadedError,
+};
 
 /** Fields already warned about. `text()` builds a new client for every
  *  call, so the record is kept for the process: a caller that sets
@@ -78,6 +92,9 @@ export class SmolOpenAiSubscription extends SmolOpenAiResponses {
       organization: null,
       project: null,
       adminAPIKey: null,
+      // As in OpenAI's own sample. The SDK would send a used-up plan's
+      // request three times.
+      maxRetries: 0,
     };
   }
 
@@ -97,14 +114,7 @@ export class SmolOpenAiSubscription extends SmolOpenAiResponses {
    *  returns the finished reply. The stream throws on every failure, as
    *  the parent's sync path does. */
   async _textSync(config: SmolConfig): Promise<Result<PromptResult>> {
-    for await (const chunk of this._textStream(config)) {
-      if (chunk.type === "done") {
-        return success(chunk.result);
-      }
-    }
-    // Not reached: the stream ends with `done` or throws. Thrown, like the
-    // real failures, so a caller never sees this one in another form.
-    throw new SmolError(STREAM_ENDED_EARLY);
+    return this.resultOfStream(config);
   }
 
   /** Token counts only: there is no price to report. */
@@ -116,8 +126,9 @@ export class SmolOpenAiSubscription extends SmolOpenAiResponses {
   }
 
   protected smolErrorForCode(message: string, options: SmolErrorOptions): SmolError {
-    if (options.code === "subscription_sharing_usage_limit_exceeded") {
-      return new SmolQuotaError(message, options);
+    const ErrorClass = options.code === undefined ? undefined : PLAN_ERRORS[options.code];
+    if (ErrorClass !== undefined) {
+      return new ErrorClass(message, options);
     }
     return super.smolErrorForCode(message, options);
   }
