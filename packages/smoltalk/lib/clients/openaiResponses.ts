@@ -154,6 +154,10 @@ export class SmolOpenAiResponses extends BaseClient implements SmolClient {
    * message pushed partway through the chat goes there instead. Removing it
    * on a later turn then leaves the earlier turns cached, and their
    * reasoning in use. Measured 2026-12-18; see CLAUDE.md.
+   *
+   * This suits a short-lived note, which is what Perry pushes. A later system
+   * message that stays in the history loses its place: the model reads every
+   * one of them together, after the conversation.
    */
   private convertMessages(config: SmolConfig): {
     instructions: string | undefined;

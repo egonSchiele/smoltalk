@@ -104,7 +104,7 @@ describe("system messages on the Responses API", () => {
 
 describe("rawAttributes", () => {
   it.each([
-    ["openai", { model: "x", messages: [], tools: [], max_completion_tokens: 9 }],
+    ["openai", { model: "x", messages: [], tools: [], max_completion_tokens: 9, n: 5 }],
     ["openai-responses", { model: "x", input: [], instructions: "x", max_output_tokens: 9 }],
     ["anthropic", { model: "x", messages: [], system: "x", max_tokens: 9 }],
     ["google", { contents: [] }],

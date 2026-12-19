@@ -260,6 +260,9 @@ export class SmolOpenAi extends BaseClient implements SmolClient {
       "stream_options",
       "max_tokens",
       "max_completion_tokens",
+      // Every extra completion is billed up to the token cap, and only the
+      // first is read.
+      "n",
     ];
   }
 
