@@ -46,6 +46,8 @@ import {
 import { ModelName, TextModelName, getModel, isTextModel } from "../models.js";
 import { Model } from "../model.js";
 import { createAnthropicClient } from "../util/anthropicClient.js";
+import { callerHeaders } from "../util/callerOptions.js";
+import type { ReasoningEffort } from "../util/effort.js";
 import type { ToolChange } from "../classes/message/toolChange.js";
 import type { ToolSpec } from "../types.js";
 import {
@@ -318,7 +320,7 @@ function withSummarizedDisplay(
  */
 type OutputFormat = { type: "json_schema"; schema: any };
 type OutputConfig = {
-  effort?: "low" | "medium" | "high";
+  effort?: ReasoningEffort;
   format?: OutputFormat;
 };
 
@@ -443,7 +445,7 @@ export class SmolAnthropic extends BaseClient implements SmolClient {
     if (!apiKey) {
       throw new Error("Anthropic API key is required for SmolAnthropic client.");
     }
-    this.client = createAnthropicClient(apiKey);
+    this.client = createAnthropicClient(apiKey, callerHeaders(config.headers));
     this.logger = getLogger();
     this.model = new Model(config.model, config.provider, config.modelData);
   }
@@ -610,7 +612,7 @@ export class SmolAnthropic extends BaseClient implements SmolClient {
       thinking,
       outputConfig,
       temperature,
-      betas: toolPlan.mode === "hidden" ? [TOOL_SWITCH_BETA] : [],
+      betas: toolPlan.mode === "hidden" ? [TOOL_SWITCH_BETA, ...this.callerBetas()] : [],
     };
   }
 
@@ -647,7 +649,10 @@ export class SmolAnthropic extends BaseClient implements SmolClient {
       low: 2048,
       medium: 5000,
       high: 10000,
-    } as const;
+      // These models have no levels, so BaseClient sends at most `high`.
+      xhigh: 10000,
+      max: 10000,
+    } satisfies Record<ReasoningEffort, number>;
     const wanted = wantsThinking
       ? (config.thinking?.budgetTokens ?? 5000)
       : reasoningBudgetMap[effort!];
@@ -697,6 +702,26 @@ export class SmolAnthropic extends BaseClient implements SmolClient {
     throw error;
   }
 
+  /** The caller's own `anthropic-beta` values. A request that sets the header
+   *  for its hidden tools has to repeat them, or they would be replaced. */
+  private callerBetas(): string[] {
+    const headers = Object.entries(this.config.headers ?? {});
+    return headers.filter(([name]) => name.toLowerCase() === "anthropic-beta").map(([, value]) => value);
+  }
+
+  protected override ownedRequestKeys(): string[] {
+    return [
+      "model",
+      "max_tokens",
+      "messages",
+      "system",
+      "tools",
+      "thinking",
+      "output_config",
+      "stream",
+    ];
+  }
+
   /** The body of a request, the same streamed or not, and the beta headers
    *  it needs. */
   private requestBody(config: SmolConfig): { body: any; betas: string[] } {
@@ -711,7 +736,7 @@ export class SmolAnthropic extends BaseClient implements SmolClient {
       ...(thinking && { thinking }),
       ...(outputConfig && { output_config: outputConfig }),
       ...(temperature !== undefined && { temperature }),
-      ...(config.rawAttributes || {}),
+      ...this.rawAttributes(config),
     };
     return { body, betas };
   }

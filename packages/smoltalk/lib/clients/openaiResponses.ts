@@ -17,7 +17,9 @@ import { zodToOpenAIResponsesTool } from "../util/tool.js";
 import { responseFormatToJsonSchema } from "../util/jsonSchema.js";
 import { normalizeOpenAIResponsesStopReason } from "../util/stopReason.js";
 import { topAlternatives } from "./logprobs.js";
-import { sanitizeAttributes } from "../util/util.js";
+import { callerHeaders } from "../util/callerOptions.js";
+import type { ReasoningEffort } from "../util/effort.js";
+import type { Message } from "../classes/message/index.js";
 import { ModelName } from "../models.js";
 import { CostEstimate, TokenUsage, HostedToolResult, WebSearchSource, WebSearchCitation } from "../types.js";
 import { WEB_SEARCH, webSearchResult, applyHostedToolCost } from "../util/hostedTools.js";
@@ -37,7 +39,7 @@ export type SmolOpenAiResponsesConfig = SmolConfig;
 
 /** The Responses API's `reasoning` request field. */
 export type ResponsesReasoningParam = {
-  effort?: "low" | "medium" | "high";
+  effort?: ReasoningEffort;
   summary?: "auto";
 };
 
@@ -111,6 +113,7 @@ export class SmolOpenAiResponses extends BaseClient implements SmolClient {
     super(config);
     this.client = new OpenAI({
       dangerouslyAllowBrowser: true,
+      defaultHeaders: callerHeaders(config.headers),
       ...this.clientOptions(config),
     });
     this.logger = getLogger();
@@ -138,34 +141,41 @@ export class SmolOpenAiResponses extends BaseClient implements SmolClient {
     return this.model.getModel();
   }
 
+  /**
+   * The conversation as `input`, and the text that goes in `instructions`.
+   *
+   * System messages go in `input` as developer messages, in their place.
+   * The ones that open the chat then begin every request the same way, which
+   * is what OpenAI caches. In `instructions`, one message that changes breaks
+   * the cache for everything: older models put `instructions` first, and
+   * GPT-6.2 and later never cache them.
+   *
+   * Those later models do read `instructions` after `input`, so a system
+   * message pushed partway through the chat goes there instead. Removing it
+   * on a later turn then leaves the earlier turns cached, and their
+   * reasoning in use. Measured 2026-12-18; see CLAUDE.md.
+   */
   private convertMessages(config: SmolConfig): {
     instructions: string | undefined;
     input: ResponseInputItem[];
   } {
-    const systemParts: string[] = [];
-    const input: ResponseInputItem[] = [];
     const target = this.replayTarget(config);
+    const isSystem = (msg: Message) => msg.role === "system" || msg.role === "developer";
+    const chatStart = config.messages.findIndex((msg) => !isSystem(msg));
+    const lateGoInInstructions = this.textModelEntry(config)?.instructionsAfterInput === true;
+    const goesInInstructions = (msg: Message, position: number) =>
+      lateGoInInstructions && isSystem(msg) && chatStart !== -1 && position > chatStart;
 
-    config.messages.forEach((msg) => {
-      if (msg.role === "system" || msg.role === "developer") {
-        // Collect all system/developer messages as instructions
-        systemParts.push(msg.content);
-        return;
-      }
+    const late = config.messages.filter(goesInInstructions);
+    const inPlace = config.messages.filter((msg, position) => !goesInInstructions(msg, position));
+    return {
+      instructions: late.length > 0 ? late.map((msg) => msg.content).join("\n\n") : undefined,
+      input: inPlace.flatMap((msg) => msg.toOpenAIResponseInputItem(target)),
+    };
+  }
 
-      // Use the message's toOpenAIResponseInputItem method
-      const items = msg.toOpenAIResponseInputItem(target);
-      if (Array.isArray(items)) {
-        input.push(...items);
-      } else {
-        input.push(items);
-      }
-    });
-
-    const instructions =
-      systemParts.length > 0 ? systemParts.join("\n\n") : undefined;
-
-    return { instructions, input };
+  protected override ownedRequestKeys(): string[] {
+    return ["model", "input", "instructions", "tools", "stream", "max_output_tokens"];
   }
 
   protected buildRequest(config: SmolConfig) {
@@ -250,9 +260,16 @@ export class SmolOpenAiResponses extends BaseClient implements SmolClient {
       request.include = [...(request.include ?? []), "reasoning.encrypted_content"];
     }
 
-    Object.assign(request, sanitizeAttributes(config.rawAttributes));
-
-    return request;
+    const { text, include, ...raw } = this.rawAttributes(config);
+    // These two hold both what smoltalk asks for and what it has no option
+    // for, such as `text.verbosity`, so the caller's are added to its own.
+    if (text !== undefined) {
+      request.text = { ...text, ...request.text };
+    }
+    if (include !== undefined) {
+      request.include = [...new Set([...(request.include ?? []), ...include])];
+    }
+    return Object.assign(request, raw);
   }
 
   /** True for a model the registry marks as reasoning, when records are

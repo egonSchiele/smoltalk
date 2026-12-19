@@ -67,7 +67,7 @@ const KEY_ORDER = [
   "inputTokenCost", "cachedInputTokenCost", "cacheCreationInputTokenCost", "outputTokenCost",
   "outputTokensPerSecond", "inputAudioTokenCost", "outputAudioTokenCost", "longContext",
   "reasoning", "modalities", "knowledge", "releaseDate", "lastUpdated", "family",
-  "openWeights", "structuredOutput", "temperatureSupported", "costUnit", "disabled", "provider",
+  "openWeights", "structuredOutput", "temperatureSupported", "instructionsAfterInput", "costUnit", "disabled", "provider",
 ];
 
 function serialize(value: any, indent: string): string {

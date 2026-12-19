@@ -6,7 +6,8 @@ import { env } from "#platform";
 import { describe, it, expect } from "vitest";
 import { z } from "zod";
 import { text, textStream } from "../functions.js";
-import { assistantMessage, toolMessage, userMessage } from "../classes/message/index.js";
+import { assistantMessage, systemMessage, toolMessage, userMessage } from "../classes/message/index.js";
+import type { Message } from "../classes/message/index.js";
 import type { PromptResult } from "../types.js";
 import { liveProviderSuite } from "./liveTestHelpers.js";
 
@@ -206,5 +207,32 @@ describe.runIf(haveKey)("OpenAI Responses - web searches sent back", () => {
       const said = second.value.output ?? "";
       expect(queries.some((query) => said.includes(query)), `${model} said ${said}, not one of ${queries}`).toBe(true);
     }
+  });
+});
+
+// Perry pushes a system message that changes on every turn. The messages that
+// open the chat must still come from the cache.
+describe.runIf(Boolean(env("OPENAI_API_KEY"))).concurrent("OpenAI Responses - cached system messages", () => {
+  it.each(["gpt-6.2-sol", "gpt-5.6-sol"])("%s", { timeout: 90_000 }, async (model) => {
+    const rules = Array.from({ length: 120 }, (_, i) => `Rule ${i}: when case ${i} comes up, say so plainly.`);
+    // A new chat every run, so an earlier run's cache cannot pass the test.
+    const opening = systemMessage(`Chat ${Date.now()}.\n${rules.join("\n")}`);
+    const history: Message[] = [];
+    let cached = 0;
+    for (const turn of [1, 2, 3]) {
+      const question = userMessage(`Say the number ${turn}.`);
+      const note = systemMessage(`Background job ${turn * 7} is running.`);
+      const result = await text({
+        model,
+        provider: "openai-responses",
+        maxTokens: 300,
+        reasoningEffort: "low",
+        messages: [opening, ...history, ...(turn > 1 ? [note] : []), question],
+      });
+      if (!result.success) throw new Error(result.error);
+      cached = result.value.usage?.cachedInputTokens ?? 0;
+      history.push(question, assistantMessage(result.value.output, { reasoning: result.value.reasoningRecord }));
+    }
+    expect(cached).toBeGreaterThan(1000);
   });
 });

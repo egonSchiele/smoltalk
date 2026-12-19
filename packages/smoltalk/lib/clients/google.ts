@@ -20,7 +20,8 @@ import { SmolError, SmolContentPolicyError } from "../smolError.js";
 import { extractHttpErrorFields } from "../util/httpError.js";
 import { providerError } from "../util/providerError.js";
 import { toolsThenStructuredOutput } from "./structuredAfterTools.js";
-import { sanitizeAttributes } from "../util/util.js";
+import { callerHeaders } from "../util/callerOptions.js";
+import type { ReasoningEffort } from "../util/effort.js";
 import { BaseClient } from "./baseClient.js";
 import { ModelName, getModelForProvider, isTextModel } from "../models.js";
 import type { ModelDataBlob } from "../modelData.js";
@@ -59,10 +60,21 @@ export function geminiSupportsToolCirculation(model: string): boolean {
   return parseInt(m[1], 10) >= 3;
 }
 
-const THINKING_LEVELS: Record<NonNullable<SmolConfig["reasoningEffort"]>, ThinkingLevel> = {
+const THINKING_LEVELS: Record<string, ThinkingLevel> = {
   low: ThinkingLevel.LOW,
   medium: ThinkingLevel.MEDIUM,
   high: ThinkingLevel.HIGH,
+  xhigh: ThinkingLevel.XHIGH,
+};
+
+/** The thinking budget for an effort, on a model that takes a budget. Such a
+ *  model has no levels, so BaseClient sends at most `high`. */
+const THINKING_BUDGETS: Record<ReasoningEffort, number> = {
+  low: 2048,
+  medium: 8192,
+  high: 16384,
+  xhigh: 16384,
+  max: 16384,
 };
 
 /**
@@ -318,7 +330,7 @@ export class SmolGoogle extends BaseClient implements SmolClient {
     if (!apiKey) {
       throw new Error("Google API key is required for SmolGoogle client.");
     }
-    this.client = createGoogleClient(apiKey);
+    this.client = createGoogleClient(apiKey, callerHeaders(config.headers));
     this.logger = getLogger();
     this.model = new Model(config.model, config.provider, config.modelData);
   }
@@ -373,6 +385,10 @@ export class SmolGoogle extends BaseClient implements SmolClient {
     return { usage, cost };
   }
 
+  protected override ownedRequestKeys(): string[] {
+    return ["model", "contents"];
+  }
+
   private buildRequest(config: SmolConfig): GeneratedRequest {
     // Google Gemini only supports "user" and "model" roles in the contents
     // array. System and developer messages must be passed via systemInstruction.
@@ -402,6 +418,11 @@ export class SmolGoogle extends BaseClient implements SmolClient {
 
     if (config.maxTokens !== undefined) {
       genConfig.maxOutputTokens = config.maxTokens;
+    }
+
+    const temperature = this.resolveTemperature(config, "google", this.getModel());
+    if (temperature !== undefined) {
+      genConfig.temperature = temperature;
     }
 
     if (systemParts.length > 0) {
@@ -479,10 +500,7 @@ export class SmolGoogle extends BaseClient implements SmolClient {
     } else if (thinkingLevel !== undefined) {
       genConfig.thinkingConfig = { thinkingLevel };
     } else if (config.reasoningEffort) {
-      const budgetMap = { low: 2048, medium: 8192, high: 16384 } as const;
-      genConfig.thinkingConfig = {
-        thinkingBudget: budgetMap[config.reasoningEffort],
-      };
+      genConfig.thinkingConfig = { thinkingBudget: THINKING_BUDGETS[config.reasoningEffort] };
     }
 
     // A thinking model returns thought-summary parts only with
@@ -491,11 +509,14 @@ export class SmolGoogle extends BaseClient implements SmolClient {
       genConfig.thinkingConfig = { ...genConfig.thinkingConfig, includeThoughts: true };
     }
 
+    // Everything Google lets a caller tune is in `config`, so the caller's is
+    // put under the client's instead of left out.
+    const { config: rawConfig, ...raw } = this.rawAttributes(config);
     return {
+      ...raw,
       contents: messages,
       model: this.getModel(),
-      config: genConfig,
-      ...sanitizeAttributes(config.rawAttributes),
+      config: { ...rawConfig, ...genConfig },
     };
   }
 

@@ -167,6 +167,12 @@ export class SmolOpenRouter extends SmolOpenAiCompat {
     return { apiKey, baseURL };
   }
 
+  /** `openRouter.provider` and `hostedTools` set routing and plugins, and
+   *  `models` or `route` could answer with a model the cost is not for. */
+  protected override ownedRequestKeys(): string[] {
+    return [...super.ownedRequestKeys(), "models", "route", "plugins", "provider"];
+  }
+
   protected resolveCostUsd(usage: any): number | undefined {
     return typeof usage?.cost === "number" ? usage.cost : undefined;
   }
