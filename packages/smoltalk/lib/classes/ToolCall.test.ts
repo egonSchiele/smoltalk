@@ -112,13 +112,13 @@ describe("ToolCall", () => {
 });
 
 describe("ToolCall arguments that are not a JSON object", () => {
-  it.each(['{"path":"/tmp', "null", "[1]", '"text"'])("marks %s and runs with no arguments", (text) => {
+  it.each(['{"path":"/tmp', "[1]", '"text"', "0"])("marks %s and runs with no arguments", (text) => {
     const call = new ToolCall("id", "read", text);
     expect(call.arguments).toEqual({});
     expect(call.invalidArguments).toBe(text);
   });
 
-  it.each(["", "  ", "{}"])("reads %j as a call with no arguments", (text) => {
+  it.each(["", "  ", "{}", "null"])("reads %j as a call with no arguments", (text) => {
     const call = new ToolCall("id", "now", text);
     expect(call.arguments).toEqual({});
     expect(call.invalidArguments).toBeUndefined();

@@ -88,7 +88,9 @@ changes every turn. Share of input tokens read from cache on turns 2 to 5:
 
 ## After the release
 
-- **Agency:** pass the options through, refuse to run a call with
+- **Agency:** retry "Connection error." (the OpenAI and Anthropic SDKs' word
+  for a request that never connected) as a lost connection; today it is
+  terminal. Pass the options through, refuse to run a call with
   `invalidArguments` and tell the model, set `isError`, widen
   `ReasoningEffort`, and allow `rawAttributes` in agent settings.
 - **Perry and Agency's agent:** lift the 20,000-token Anthropic cap only

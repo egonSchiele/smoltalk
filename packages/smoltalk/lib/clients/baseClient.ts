@@ -227,9 +227,19 @@ export class BaseClient implements SmolClient {
     );
   }
 
+  /** Whether an error is the SDK's own word for a connection that broke. An
+   *  SDK that wraps the transport's error hides the wording a caller sorts
+   *  drops by. */
+  protected isLostConnection(_error: unknown): boolean {
+    return false;
+  }
+
   private throwStreamError(error: unknown): never {
     if (this.isAbortError(error)) {
       throw error;
+    }
+    if (this.isLostConnection(error)) {
+      throw new SmolError(STREAM_ENDED_EARLY, { cause: error });
     }
     try {
       this.rethrowAsSmolError(error);
@@ -626,9 +636,12 @@ export class BaseClient implements SmolClient {
    * wrong. The result counts what every try used.
    *
    * Three replies are returned unchecked: one that calls a tool, because only
-   * the final text has to fit; one that was refused or filtered, because
-   * asking again for JSON does not change the answer; and any reply when the
-   * format is not strict.
+   * the final text has to fit; a refusal, because asking again for JSON does
+   * not change the answer; and any reply when the format is not strict.
+   *
+   * A refusal is a `content_filter` reply with text: the model's own words.
+   * A filter that left no text (Gemini's `RECITATION`) gave no answer, so it
+   * fails the check like any other empty reply.
    */
   async textWithRetry(
     promptConfig: SmolConfig,
@@ -643,9 +656,10 @@ export class BaseClient implements SmolClient {
       }
       spent = combinedSpend(spent, result.value);
       const reply = { ...result.value, ...spent };
+      const refused = reply.stopReason === "content_filter" && Boolean(reply.output);
       const unchecked =
         reply.toolCalls.length > 0 ||
-        reply.stopReason === "content_filter" ||
+        refused ||
         !config.responseFormat ||
         !config.responseFormatOptions?.strict;
       if (unchecked) {

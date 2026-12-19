@@ -6,7 +6,7 @@ import { textStream } from "../functions.js";
 import { userMessage } from "../classes/message/index.js";
 import { SmolError } from "../smolError.js";
 import type { PromptResult, SmolConfig, StreamChunk } from "../types.js";
-import { PROVIDER_ERROR, WIRES, streamingFetch, type ReplyStep, type StreamEnd, type Wire } from "./wireFakes.js";
+import { BROKEN_CONNECTION, PROVIDER_ERROR, WIRES, streamingFetch, type ReplyStep, type StreamEnd, type Wire } from "./wireFakes.js";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -56,6 +56,15 @@ describe.each(WIRES)("$name streams", (wire) => {
     expect(error).toBeInstanceOf(SmolError);
     // Agency retries a transport drop it finds by this wording.
     expect((error as Error).message).toContain("stream ended");
+  });
+
+  it("raises a connection that breaks in words a caller can sort it by", async () => {
+    const { chunks, error } = await readReply(wire, [{ text: "Half an ans" }], "broken");
+    expect(resultOf(chunks)).toBeUndefined();
+    expect(error).toBeInstanceOf(SmolError);
+    // Agency retries a drop it finds by either wording. An SDK that wraps
+    // the transport's error ("Connection error.") would hide both.
+    expect((error as Error).message).toMatch(new RegExp(`${BROKEN_CONNECTION}|stream ended`));
   });
 
   it("reports an abort as an abort", async () => {
