@@ -207,15 +207,18 @@ Two provider notes:
 | `responseFormatOptions` | `object` | Fine-grained control over structured output (see below). |
 | `maxTokens` | `number` | Maximum number of output tokens to generate. |
 | `temperature` | `number` | Sampling temperature (0–2). Left out, with a warning, for a model that refuses one. |
+| `toolChoice` | `"auto" \| "none" \| "required" \| { tool: string }` | Whether the model may, must or must not call a tool. A model that refuses a forced call returns a failure before anything is sent. Ollama honours only `"none"`. |
 | `parallelToolCalls` | `boolean` | Whether to allow the model to call multiple tools in parallel. OpenAI only. |
 | `stream` | `boolean` | If `true`, returns an `AsyncGenerator<StreamChunk>` instead of a `Promise`. |
 | `thinking` | `{ enabled, budgetTokens? }` | Enable extended thinking / thought signatures (Anthropic and Google). |
-| `reasoningEffort` | `"low" \| "medium" \| "high" \| "xhigh" \| "max"` | Provider-agnostic reasoning effort level. A level the model does not have becomes the nearest one it has. |
+| `reasoningEffort` | `"none" \| "minimal" \| "low" \| "medium" \| "high" \| "xhigh" \| "max"` | Provider-agnostic reasoning effort level. A level the model does not have becomes the nearest one it has. `"none"` turns reasoning off where the model allows it. |
 | `reasoningSummary` | `boolean` | Ask for a summary of the model's reasoning on `result.reasoning`. OpenAI Responses, Anthropic (when thinking is on, or on a model that always thinks), and Gemini; other providers ignore it. Never turns thinking on. |
 | `openRouter` | `{ provider?: { order?, only?, ignore?, allowFallbacks?, requireParameters?, dataCollection?, sort?, quantizations? } }` | Which companies OpenRouter may send the call to. OpenRouter only; other providers ignore it. |
 | `logprobs` | `{ top?: number }` | Return each generated token's log probability on `result.logprobs`, with `top` alternatives per token. OpenAI only; other providers ignore it. |
 | `maxMessages` | `number` | If the message list exceeds this count, returns a failure instead of calling the API. |
 | `abortSignal` | `AbortSignal` | Cancel an in-flight request. |
+| `timeoutMs` | `number` | The longest the call may take from start to finish, retries and streaming included. Past it the call throws a `SmolTimeoutError`. |
+| `maxRetries` | `number` | How many times the provider's SDK sends a failed request again. Unset, each SDK has its own default. |
 | `toolLoopDetection` | `ToolLoopDetection` | Detect and break tool-call loops. See below. |
 | `rawAttributes` | `Record<string, any>` | Request fields smoltalk has no option for, such as `{ top_k: 5 }`. Fields smoltalk builds itself (the model, messages, tools, token cap) are left out with a warning. For Gemini, put them under `config`. |
 | `headers` | `Record<string, string>` | Extra HTTP headers, such as a gateway's. They cannot replace the credential. |

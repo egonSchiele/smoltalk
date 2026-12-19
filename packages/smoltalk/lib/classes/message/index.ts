@@ -128,6 +128,7 @@ export function toolMessage(
     name: string;
     metadata?: MessageMetadata;
     toolChange?: ToolChange;
+    isError?: boolean;
   },
 ) {
   return new ToolMessage(content, options);

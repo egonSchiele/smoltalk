@@ -73,8 +73,16 @@ const URI_SCHEME = /^[a-zA-Z][a-zA-Z0-9+.-]+:/;
 const DEFAULT_MAX_TOKENS = 16384;
 
 /** Tokens of thinking for each effort, the google client's map. smoltalk
- *  sends a local model at most `high`. */
-const EFFORT_BUDGETS = { low: 2048, medium: 8192, high: 16384, xhigh: 16384, max: 16384 } as const;
+ *  turns the others into one of these three for a local model. */
+const EFFORT_BUDGETS = {
+  none: 0,
+  minimal: 1024,
+  low: 2048,
+  medium: 8192,
+  high: 16384,
+  xhigh: 16384,
+  max: 16384,
+} as const;
 
 /**
  * How far a cap the call did not set is raised over the thinking budget, so

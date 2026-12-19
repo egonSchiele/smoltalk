@@ -3,6 +3,7 @@ import {
   SmolContextWindowExceededError,
   SmolError,
   SmolQuotaError,
+  SmolTimeoutError,
   smolErrorForStatus,
   type SmolErrorOptions,
 } from "../smolError.js";
@@ -44,6 +45,9 @@ export function providerError(message: string, options: SmolErrorOptions = {}): 
   }
   if (options.status === 402 || NO_CREDIT.some((pattern) => pattern.test(message))) {
     return new SmolQuotaError(message, options);
+  }
+  if (options.status === undefined && /timed out/i.test(message)) {
+    return new SmolTimeoutError(message, options);
   }
   if (options.status !== 429 && PROMPT_TOO_LONG.some((pattern) => pattern.test(message))) {
     return new SmolContextWindowExceededError(message, options);

@@ -17,8 +17,9 @@ import { zodToOpenAIResponsesTool } from "../util/tool.js";
 import { responseFormatToJsonSchema } from "../util/jsonSchema.js";
 import { normalizeOpenAIResponsesStopReason } from "../util/stopReason.js";
 import { topAlternatives } from "./logprobs.js";
-import { callerHeaders } from "../util/callerOptions.js";
+import { sdkOptions } from "../util/callerOptions.js";
 import type { ReasoningEffort } from "../util/effort.js";
+import { responsesToolChoice } from "../util/toolChoice.js";
 import type { Message } from "../classes/message/index.js";
 import { ModelName } from "../models.js";
 import { CostEstimate, TokenUsage, HostedToolResult, WebSearchSource, WebSearchCitation } from "../types.js";
@@ -113,7 +114,7 @@ export class SmolOpenAiResponses extends BaseClient implements SmolClient {
     super(config);
     this.client = new OpenAI({
       dangerouslyAllowBrowser: true,
-      defaultHeaders: callerHeaders(config.headers),
+      ...sdkOptions(config),
       ...this.clientOptions(config),
     });
     this.logger = getLogger();
@@ -212,6 +213,10 @@ export class SmolOpenAiResponses extends BaseClient implements SmolClient {
     if (hostedEntries.length > 0) {
       const existing = Array.isArray(request.tools) ? request.tools : [];
       request.tools = [...existing, ...hostedEntries];
+    }
+
+    if (config.toolChoice !== undefined && request.tools !== undefined) {
+      request.tool_choice = responsesToolChoice(config.toolChoice);
     }
 
     const temperature = this.resolveTemperature(config, "openai-responses", this.getModel());
@@ -502,6 +507,7 @@ export class SmolOpenAiResponses extends BaseClient implements SmolClient {
       { name: string; arguments: string; call_id: string }
     >();
     let finalResponse: any;
+    let summaryPart: string | undefined;
     // Every finished output item, in order, so a reasoning item can be
     // matched to the item that followed it.
     const outputItems: any[] = [];
@@ -598,6 +604,15 @@ export class SmolOpenAiResponses extends BaseClient implements SmolClient {
               });
             }
           }
+          break;
+        }
+
+        // A summary comes in parts, which `reasoning` joins with a blank line.
+        case "response.reasoning_summary_text.delta": {
+          const part = `${event.output_index}:${event.summary_index}`;
+          const startsAnother = summaryPart !== undefined && part !== summaryPart;
+          summaryPart = part;
+          yield { type: "thinking", text: (startsAnother ? "\n\n" : "") + event.delta };
           break;
         }
 

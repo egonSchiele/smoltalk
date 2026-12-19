@@ -3,7 +3,14 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { textSync } from "../functions.js";
-import { assistantMessage, systemMessage, userMessage } from "../classes/message/index.js";
+import { ToolCall } from "../classes/ToolCall.js";
+import {
+  assistantMessage,
+  messageFromJSON,
+  systemMessage,
+  toolMessage,
+  userMessage,
+} from "../classes/message/index.js";
 import type { SmolConfig } from "../types.js";
 import { WIRES, jsonFetch } from "./wireFakes.js";
 
@@ -171,9 +178,129 @@ describe("reasoningEffort", () => {
     expect(body.generationConfig.thinkingConfig.thinkingLevel).toBe("XHIGH");
   });
 
+  it.each([
+    ["openai", "gpt-5.2", (body: any) => body.reasoning_effort, "none"],
+    ["anthropic", "claude-haiku-5-5", (body: any) => body.thinking, { type: "disabled" }],
+    ["anthropic", "claude-haiku-4-5", (body: any) => body.thinking, undefined],
+    ["google", "gemini-2.5-flash", (body: any) => body.generationConfig.thinkingConfig, { thinkingBudget: 0 }],
+    ["anthropic", "claude-opus-5-5", (body: any) => body.output_config, { effort: "low" }],
+    ["google", "gemini-4-hydrogen", (body: any) => body.generationConfig.thinkingConfig, { thinkingLevel: "LOW" }],
+  ])("%s %s: none turns reasoning off, or as low as it goes", async (name, model, read, expected) => {
+    const { body } = await sent(name, { model, reasoningEffort: "none" });
+    expect(read(body)).toEqual(expected);
+  });
+
   it("is at most high for a model the registry does not know", async () => {
     const { body } = await sent("openai", { model: "some-new-model", reasoningEffort: "max" });
     expect(body.reasoning_effort).toBe("high");
+  });
+});
+
+describe("toolChoice", () => {
+  const forms: Record<string, { model?: string; read: (body: any) => unknown; required: unknown; named: unknown }> = {
+    openai: {
+      read: (body) => body.tool_choice,
+      required: "required",
+      named: { type: "function", function: { name: "read" } },
+    },
+    "openai-responses": {
+      read: (body) => body.tool_choice,
+      required: "required",
+      named: { type: "function", name: "read" },
+    },
+    anthropic: {
+      model: "claude-haiku-5-5",
+      read: (body) => body.tool_choice,
+      required: { type: "any" },
+      named: { type: "tool", name: "read" },
+    },
+    google: {
+      read: (body) => body.toolConfig.functionCallingConfig,
+      required: { mode: "ANY" },
+      named: { mode: "ANY", allowedFunctionNames: ["read"] },
+    },
+  };
+
+  it.each(Object.keys(forms))("%s gets it in its own form", async (name) => {
+    const { model, read, required, named } = forms[name];
+    const config = { tools, ...(model && { model }) };
+    expect(read((await sent(name, { ...config, toolChoice: "required" })).body)).toEqual(required);
+    expect(read((await sent(name, { ...config, toolChoice: { tool: "read" } })).body)).toEqual(named);
+  });
+
+  it("ollama leaves the tools out for none", async () => {
+    expect((await sent("ollama", { tools, toolChoice: "none" })).body).not.toHaveProperty("tools");
+  });
+
+  const ask = (config: Partial<SmolConfig>) =>
+    textSync({
+      ...WIRES.find((wire) => wire.name === "anthropic")!.config,
+      messages: [userMessage("hi")],
+      tools,
+      ...config,
+    } as SmolConfig);
+
+  it.each([
+    ["a model that refuses a forced call", { toolChoice: "required" }, "cannot be made to call a tool"],
+    ["a tool the call does not have", { toolChoice: { tool: "write" } }, "not one of the call's tools"],
+    ["no tools at all", { tools: [], toolChoice: "required" }, "has no tools"],
+  ] as const)("fails before sending for %s", async (_what, config, error) => {
+    const { fetch, requests } = jsonFetch(() => ({ body: REPLIES.anthropic }));
+    vi.stubGlobal("fetch", fetch);
+    const result = await ask(config as Partial<SmolConfig>);
+    expect(result).toMatchObject({ success: false, error: expect.stringContaining(error) });
+    expect(requests).toHaveLength(0);
+  });
+
+  it("stops forcing a call when the tool loops, and keeps none", async () => {
+    const called = toolMessage("x", { tool_call_id: "c", name: "read" });
+    const config: Partial<SmolConfig> = {
+      tools: [...tools, { name: "other", schema: z.object({}) }],
+      messages: [userMessage("hi"), assistantMessage("", { toolCalls: [new ToolCall("c", "read", {})] }), called],
+      toolLoopDetection: { enabled: true, maxCalls: 1 },
+    };
+    expect((await sent("openai", { ...config, toolChoice: { tool: "read" } })).body).not.toHaveProperty("tool_choice");
+    expect((await sent("openai", { ...config, toolChoice: "none" })).body.tool_choice).toBe("none");
+  });
+});
+
+describe("a tool that failed", () => {
+  const messages = [
+    userMessage("hi"),
+    assistantMessage("", { toolCalls: [new ToolCall("c", "read", {})] }),
+    toolMessage("No such file.", { tool_call_id: "c", name: "read", isError: true }),
+  ];
+
+  it("is marked for Anthropic and Gemini", async () => {
+    const anthropic = (await sent("anthropic", { messages })).body.messages[2].content[0];
+    expect(anthropic).toMatchObject({ content: "No such file.", is_error: true });
+    const google = (await sent("google", { messages })).body.contents[2].parts[0].functionResponse;
+    expect(google.response).toEqual({ error: "No such file." });
+  });
+
+  it("keeps the mark when saved, and adds nothing without one", () => {
+    const saved = JSON.parse(JSON.stringify(messages[2]));
+    expect(messageFromJSON(saved)).toMatchObject({ isError: true });
+    expect(toolMessage("ok", { tool_call_id: "c", name: "read" }).toJSON()).not.toHaveProperty("isError");
+  });
+});
+
+describe("maxRetries", () => {
+  it.each([
+    ["openai", 0, 1],
+    ["openai-responses", 1, 2],
+    ["anthropic", 1, 2],
+    ["google", 1, 2],
+  ])("%s with %i sends %i in all", async (name, maxRetries, expected) => {
+    let count = 0;
+    vi.stubGlobal("fetch", async () => {
+      count += 1;
+      const headers = { "content-type": "application/json", "retry-after-ms": "1" };
+      return new Response(JSON.stringify({ error: { code: 503, message: "Busy." } }), { status: 503, headers });
+    });
+    const wire = WIRES.find((one) => one.name === name)!;
+    await expect(textSync({ ...wire.config, messages: [userMessage("hi")], maxRetries })).rejects.toThrow();
+    expect(count).toBe(expected);
   });
 });
 
