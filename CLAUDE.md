@@ -131,6 +131,9 @@ checked 2026-12-02). The list holds each search result's
 `encrypted_content`, so a reply with several searches can add tens of KB to
 a saved message, and those tokens are sent again on every later turn. A client with no provider makes no record. A message whose
 text was changed, or that has a tool call the reply did not make, is rebuilt.
+Claude can start a search in the same breath as a tool call, and that search
+never gets a result. It is left out, because the API refuses it once the turn
+has moved on.
 
 **The rule.** A client builds a `ReplayTarget` (the provider and model it
 was built for, which are what the request is sent to, and whether records
