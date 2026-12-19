@@ -61,7 +61,8 @@ import {
 const DEFAULT_MAX_TOKENS = 4096;
 
 /** The most `max_tokens` the SDK sends in an unstreamed request. Above it, the
- *  SDK expects the reply to take over 10 minutes and refuses to try. */
+ *  SDK expects the reply to take over 10 minutes and refuses to try. (For
+ *  Opus 4.0 and 4.1, which the registry does not list, its limit is 8,192.) */
 const MAX_UNSTREAMED_TOKENS = 21_333;
 
 /** The smallest thinking budget Anthropic accepts. */
@@ -691,6 +692,15 @@ export class SmolAnthropic extends BaseClient implements SmolClient {
       return { thinking: undefined, maxTokens: cap };
     }
     return { thinking: { type: "enabled", budget_tokens }, maxTokens: cap };
+  }
+
+  /** The SDK reports a connection that broke partway through a stream as
+   *  "Connection error.", whatever the transport said. */
+  protected override isLostConnection(error: unknown): boolean {
+    return (
+      error instanceof Anthropic.APIConnectionError &&
+      !(error instanceof Anthropic.APIConnectionTimeoutError)
+    );
   }
 
   protected override rethrowAsSmolError(error: unknown): never {
