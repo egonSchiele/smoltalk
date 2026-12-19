@@ -218,9 +218,19 @@ export class BaseClient implements SmolClient {
     );
   }
 
+  /** Whether an error is the SDK's own word for a connection that broke. An
+   *  SDK that wraps the transport's error hides the wording a caller sorts
+   *  drops by. */
+  protected isLostConnection(_error: unknown): boolean {
+    return false;
+  }
+
   private throwStreamError(error: unknown): never {
     if (this.isAbortError(error)) {
       throw error;
+    }
+    if (this.isLostConnection(error)) {
+      throw new SmolError(STREAM_ENDED_EARLY, { cause: error });
     }
     try {
       this.rethrowAsSmolError(error);

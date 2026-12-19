@@ -622,6 +622,15 @@ export class SmolAnthropic extends BaseClient implements SmolClient {
     };
   }
 
+  /** The SDK reports a connection that broke partway through a stream as
+   *  "Connection error.", whatever the transport said. */
+  protected override isLostConnection(error: unknown): boolean {
+    return (
+      error instanceof Anthropic.APIConnectionError &&
+      !(error instanceof Anthropic.APIConnectionTimeoutError)
+    );
+  }
+
   protected override rethrowAsSmolError(error: unknown): never {
     if (error instanceof Anthropic.APIError) {
       const http = { ...extractHttpErrorFields(error), cause: error };
