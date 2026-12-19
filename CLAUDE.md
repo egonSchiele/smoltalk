@@ -276,8 +276,24 @@ those names is left out with a warning. Where one field holds both
 
 **`reasoningEffort`** is turned into a level the model has once, in
 `BaseClient.normalizeEffort`, from the registry's `levels`. A model with none
-listed gets at most `high`, so clients and older plugins never see a level they
-do not know.
+listed gets `low`, `medium` or `high`, so clients and older plugins never see a
+level they do not know. `none` stays `none` only for a model the registry says
+can stop (`canDisable`), and each client turns reasoning off its own way.
+
+**`toolChoice`** is checked in `BaseClient` before anything is sent: a forced
+choice fails for a tool the call does not have, and for a model the registry
+marks `forcedToolUse: false` (Opus 5.5, Sonnet 5.5, Fable 5.1 and 5.2). The
+Anthropic client adds its own case in `toolChoiceProblem`: a model that
+thinks on a budget (Haiku 4.5 and older) refuses a forced call while thinking
+is on. Loop
+detection drops a forced choice, which would keep the loop going. The second
+half of a tools-plus-schema call never forces a tool. `lib/util/toolChoice.ts`
+holds each provider's form.
+
+**`timeoutMs`** is one deadline for the whole call, kept in `BaseClient`
+(`lib/util/deadline.ts`) rather than in the SDKs, because an SDK's own time
+limit covers one attempt and stops at the response headers of a stream. It
+throws `SmolTimeoutError`, where a caller's abort is reported as an abort.
 
 **`headers`** go on every request, and can never replace the credential
 (`callerHeaders`).
@@ -495,8 +511,8 @@ subscription?".
   path does; the subscription's sync path is that stream path.
 - **Streaming only.** The route refuses unstreamed requests, so `_textSync`
   reads `_textStream` and returns its `done` result.
-- **No retries in the SDK** (`maxRetries: 0`, as in OpenAI's sample): it would
-  send a used-up plan's request three times.
+- **No retries in the SDK** unless the caller sets `maxRetries`, as in OpenAI's
+  sample: it would send a used-up plan's request three times.
 - **No cost.** The plan or the user's ChatGPT credits pay, and no response
   says which, so `calculateUsageAndCost` keeps the token counts only. The
   provider is aliased to `openai-responses`, then `openai`, in

@@ -1,4 +1,4 @@
-import { GoogleGenAI } from "@google/genai";
+import { GoogleGenAI, type HttpOptions } from "@google/genai";
 
 /**
  * Every Google request goes through this client, so the API version is chosen
@@ -7,7 +7,7 @@ import { GoogleGenAI } from "@google/genai";
  */
 export function createGoogleClient(
   apiKey: string,
-  headers: Record<string, string> = {},
+  options: HttpOptions = {},
 ): GoogleGenAI {
-  return new GoogleGenAI({ apiKey, httpOptions: { apiVersion: "v1beta", headers } });
+  return new GoogleGenAI({ apiKey, httpOptions: { ...options, apiVersion: "v1beta" } });
 }

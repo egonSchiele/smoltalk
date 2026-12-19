@@ -94,7 +94,7 @@ export class SmolOpenAiSubscription extends SmolOpenAiResponses {
       adminAPIKey: null,
       // As in OpenAI's own sample. The SDK would send a used-up plan's
       // request three times.
-      maxRetries: 0,
+      maxRetries: config.maxRetries ?? 0,
     };
   }
 

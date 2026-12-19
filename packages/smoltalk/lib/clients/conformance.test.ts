@@ -4,7 +4,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { textStream } from "../functions.js";
 import { userMessage } from "../classes/message/index.js";
-import { SmolError } from "../smolError.js";
+import { SmolError, SmolTimeoutError } from "../smolError.js";
 import type { PromptResult, SmolConfig, StreamChunk } from "../types.js";
 import { BROKEN_CONNECTION, PROVIDER_ERROR, WIRES, streamingFetch, type ReplyStep, type StreamEnd, type Wire } from "./wireFakes.js";
 
@@ -74,6 +74,22 @@ describe.each(WIRES)("$name streams", (wire) => {
     expect(error).toBeUndefined();
     expect(resultOf(chunks)).toBeUndefined();
     expect(chunks.at(-1)).toEqual({ type: "timeout", error: "Request was aborted" });
+  });
+
+  it("raises a reply that passes timeoutMs as a timeout, not as an abort", async () => {
+    const { chunks, error } = await readReply(wire, [{ text: "Half" }], "open", { timeoutMs: 20 });
+    expect(resultOf(chunks)).toBeUndefined();
+    expect(error).toBeInstanceOf(SmolTimeoutError);
+    expect((error as Error).message).toBe("Request timed out after 20ms.");
+  });
+
+  it("still reports the caller's abort when there is a timeout too", async () => {
+    const abort = new AbortController();
+    setTimeout(() => abort.abort(), 20);
+    const config = { abortSignal: abort.signal, timeoutMs: 5000 };
+    const { chunks, error } = await readReply(wire, [{ text: "Half" }], "open", config);
+    expect(error).toBeUndefined();
+    expect(chunks.at(-1)).toMatchObject({ type: "timeout" });
   });
 
   it("keeps a whole reply when the abort comes after its end", async () => {
