@@ -12,6 +12,8 @@ import { TokenUsage, addTokenUsage } from "./types/tokenUsage.js";
 import { CostEstimate, addCosts } from "./types/costEstimate.js";
 import { StopReason } from "./types/stopReason.js";
 import type { ReasoningEffort } from "./util/effort.js";
+import type { ToolChoice } from "./util/toolChoice.js";
+export type { ToolChoice } from "./util/toolChoice.js";
 export type { ReasoningEffort } from "./util/effort.js";
 export * from "./types/costEstimate.js";
 export * from "./types/tokenUsage.js";
@@ -127,6 +129,12 @@ export type SmolConfig = {
    *  (client functions) — hosted tools run server-side and can't be intercepted. */
   hostedTools?: string[];
 
+  /** Whether the model may, must or must not call a tool. Defaults to the
+   *  provider's own choice, which is `"auto"`. Some Claude models refuse to
+   *  be made to call one, and the call then fails before it is sent. Ollama
+   *  cannot be made to either, so it treats a forced choice as `"auto"`. */
+  toolChoice?: ToolChoice;
+
   /** OpenRouter-only request options. Other providers ignore them. */
   openRouter?: OpenRouterOptions;
 
@@ -203,6 +211,17 @@ export type SmolConfig = {
 
   /** An AbortSignal for cancelling the request. */
   abortSignal?: AbortSignal;
+
+  /** The longest the call may take, in milliseconds, from start to finish:
+   *  retries and the whole of a streamed reply included. Past it the call
+   *  throws a `SmolTimeoutError`. Unset, each provider's SDK has its own. */
+  timeoutMs?: number;
+
+  /** How many times the provider's SDK sends a request again after a
+   *  connection error, a rate limit or a server error. Unset, each SDK has
+   *  its own default; `openai-subscription` does not retry. Ollama's SDK
+   *  never does. Not the same as `responseFormatOptions.numRetries`. */
+  maxRetries?: number;
 
   /** Define behavior if too many repeated tool calls are detected (loop prevention). */
   toolLoopDetection?: ToolLoopDetection;
@@ -358,6 +377,9 @@ export type StreamChunk =
    *  `done` result is right either way. A reply of only notes has them in
    *  that result's `output`. */
   | { type: "commentary"; text: string }
+  /** Reasoning as the model writes it: several chunks for one block. A
+   *  `signature` comes on a block's last chunk, whose text may be empty. The
+   *  `done` result has each block whole in `thinkingBlocks`. */
   | { type: "thinking"; text: string; signature?: string }
   | { type: "tool_call"; toolCall: ToolCall }
   /** A provider-run web search (server-side tool). Emitted the moment a

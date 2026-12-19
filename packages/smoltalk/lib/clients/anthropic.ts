@@ -46,8 +46,9 @@ import {
 import { ModelName, TextModelName, getModel, isTextModel } from "../models.js";
 import { Model } from "../model.js";
 import { createAnthropicClient } from "../util/anthropicClient.js";
-import { callerHeaders } from "../util/callerOptions.js";
+import { sdkOptions } from "../util/callerOptions.js";
 import type { ReasoningEffort } from "../util/effort.js";
+import { anthropicToolChoice } from "../util/toolChoice.js";
 import type { ToolChange } from "../classes/message/toolChange.js";
 import type { ToolSpec } from "../types.js";
 import {
@@ -290,7 +291,9 @@ type AnthropicRequestShape = {
 type BudgetThinking = { type: "enabled"; budget_tokens: number; display?: "summarized" };
 /** Modern thinking shape — Opus 4.6/4.7/4.8, Sonnet 4.6. */
 type AdaptiveThinking = { type: "adaptive"; display?: "summarized" };
-type ThinkingParam = BudgetThinking | AdaptiveThinking;
+/** Turns off the thinking an adaptive model does by default. */
+type NoThinking = { type: "disabled" };
+type ThinkingParam = BudgetThinking | AdaptiveThinking | NoThinking;
 
 /** `thinking` with its text asked for as a summary when the caller set
  *  `reasoningSummary`. Opus 4.7 and later models default to
@@ -302,7 +305,7 @@ function withSummarizedDisplay(
   reasoningSummary: boolean,
   modelAlwaysThinks: boolean,
 ): ThinkingParam | undefined {
-  if (!reasoningSummary) {
+  if (!reasoningSummary || thinking?.type === "disabled") {
     return thinking;
   }
   if (thinking !== undefined) {
@@ -445,7 +448,7 @@ export class SmolAnthropic extends BaseClient implements SmolClient {
     if (!apiKey) {
       throw new Error("Anthropic API key is required for SmolAnthropic client.");
     }
-    this.client = createAnthropicClient(apiKey, callerHeaders(config.headers));
+    this.client = createAnthropicClient(apiKey, sdkOptions(config));
     this.logger = getLogger();
     this.model = new Model(config.model, config.provider, config.modelData);
   }
@@ -631,11 +634,18 @@ export class SmolAnthropic extends BaseClient implements SmolClient {
     const wantsThinking = config.thinking?.enabled === true;
     const effort = config.reasoningEffort;
 
+    const style = thinkingStyleFor(this.getModel(), config.modelData ?? this.config.modelData);
+    if (effort === "none") {
+      // An older model does not think unless asked to.
+      const thinking = style === "adaptive" ? ({ type: "disabled" } as const) : undefined;
+      return { thinking, outputConfig: undefined, maxTokens };
+    }
+
     if (!wantsThinking && !effort) {
       return { thinking: undefined, outputConfig: undefined, maxTokens };
     }
 
-    if (thinkingStyleFor(this.getModel(), config.modelData ?? this.config.modelData) === "adaptive") {
+    if (style === "adaptive") {
       // `output_config.effort` controls depth; the budget is irrelevant here.
       return {
         thinking: { type: "adaptive" },
@@ -646,13 +656,14 @@ export class SmolAnthropic extends BaseClient implements SmolClient {
 
     // Legacy budget-based thinking (Haiku 4.5 and older models).
     const reasoningBudgetMap = {
+      minimal: 1024,
       low: 2048,
       medium: 5000,
       high: 10000,
-      // These models have no levels, so BaseClient sends at most `high`.
+      // These models list no levels, so BaseClient sends low to high.
       xhigh: 10000,
       max: 10000,
-    } satisfies Record<ReasoningEffort, number>;
+    } satisfies Record<Exclude<ReasoningEffort, "none">, number>;
     const wanted = wantsThinking
       ? (config.thinking?.budgetTokens ?? 5000)
       : reasoningBudgetMap[effort!];
@@ -733,6 +744,8 @@ export class SmolAnthropic extends BaseClient implements SmolClient {
       messages,
       ...(system && { system }),
       ...(tools && { tools }),
+      ...(tools &&
+        config.toolChoice !== undefined && { tool_choice: anthropicToolChoice(config.toolChoice) }),
       ...(thinking && { thinking }),
       ...(outputConfig && { output_config: outputConfig }),
       ...(temperature !== undefined && { temperature }),
@@ -923,6 +936,7 @@ export class SmolAnthropic extends BaseClient implements SmolClient {
           const block = thinkingBlockMap.get(event.index);
           if (block) {
             block.text += event.delta.thinking;
+            yield { type: "thinking", text: event.delta.thinking };
           }
         } else if (event.delta.type === "signature_delta") {
           const block = thinkingBlockMap.get(event.index);
@@ -939,14 +953,10 @@ export class SmolAnthropic extends BaseClient implements SmolClient {
           }
         }
       } else if (event.type === "content_block_stop") {
-        // Emit thinking chunk once the block is fully assembled
+        // The text went out as it came. The signature closes the block.
         const thinkingBlock = thinkingBlockMap.get(event.index);
         if (thinkingBlock) {
-          yield {
-            type: "thinking",
-            text: thinkingBlock.text,
-            signature: thinkingBlock.signature,
-          };
+          yield { type: "thinking", text: "", signature: thinkingBlock.signature };
         }
         // Emit the web search query the moment its block completes, so
         // consumers see the keywords live rather than only in the final result.

@@ -21,6 +21,7 @@ export const ToolMessageJSONSchema = z.object({
   rawData: z.any().optional(),
   metadata: MessageMetadataSchema.optional(),
   toolChange: ToolChangeSchema.optional(),
+  isError: z.boolean().optional(),
 });
 
 export type ToolMessageJSON = {
@@ -31,6 +32,7 @@ export type ToolMessageJSON = {
   rawData?: any;
   metadata?: MessageMetadata;
   toolChange?: ToolChange;
+  isError?: boolean;
 };
 
 export class ToolMessage extends BaseMessage implements MessageClass {
@@ -44,6 +46,7 @@ export class ToolMessage extends BaseMessage implements MessageClass {
   public _metadata?: MessageMetadata;
   public _name: string;
   public _toolChange?: ToolChange;
+  public _isError?: boolean;
 
   constructor(
     content: unknown,
@@ -53,6 +56,7 @@ export class ToolMessage extends BaseMessage implements MessageClass {
       name: string;
       metadata?: MessageMetadata;
       toolChange?: ToolChange;
+      isError?: boolean;
     },
   ) {
     super();
@@ -62,6 +66,13 @@ export class ToolMessage extends BaseMessage implements MessageClass {
     this._metadata = options.metadata;
     this._name = options.name;
     this._toolChange = options.toolChange;
+    this._isError = options.isError;
+  }
+
+  /** The tool failed, and the content says how. Anthropic and Gemini are told
+   *  so; the others have only the content to go by. */
+  get isError(): boolean {
+    return this._isError === true;
   }
 
   /** The hidden tools that switch on or off after this message. */
@@ -112,6 +123,7 @@ export class ToolMessage extends BaseMessage implements MessageClass {
       rawData: this._rawData,
       metadata: this._metadata,
       ...(this._toolChange && { toolChange: this._toolChange }),
+      ...(this.isError && { isError: true }),
     };
   }
 
@@ -135,6 +147,7 @@ export class ToolMessage extends BaseMessage implements MessageClass {
       rawData: result.data.rawData,
       metadata: result.data.metadata,
       toolChange: result.data.toolChange,
+      isError: result.data.isError,
     });
   }
 
@@ -157,9 +170,7 @@ export class ToolMessage extends BaseMessage implements MessageClass {
   toGoogleMessage(): Content {
     const functionResponse: FunctionResponse = {
       name: this.name,
-      response: {
-        result: this.content,
-      },
+      response: this.isError ? { error: this.content } : { result: this.content },
     };
     // Echo the id so Gemini can pair this response to its call by id — the
     // documented matching mechanism. Only when non-empty: current Gemini 3
@@ -189,6 +200,7 @@ export class ToolMessage extends BaseMessage implements MessageClass {
       type: "tool_result";
       tool_use_id: string;
       content: string;
+      is_error?: true;
     }>;
   } {
     return {
@@ -198,6 +210,7 @@ export class ToolMessage extends BaseMessage implements MessageClass {
           type: "tool_result",
           tool_use_id: this.tool_call_id,
           content: this.content,
+          ...(this.isError && { is_error: true }),
         },
       ],
     };

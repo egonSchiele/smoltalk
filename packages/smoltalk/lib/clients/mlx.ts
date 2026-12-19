@@ -15,7 +15,7 @@ import {
  *
  * A call with both tools and a `responseFormat` is made as two requests (see
  * structuredAfterTools.ts). The second keeps the tool list and sends
- * `tool_choice: "none"`. Keeping the list matters: the chat template renders
+ * `toolChoice: "none"`. Keeping the list matters: the chat template renders
  * the tools at the start of the prompt, so dropping them would make the
  * server read the whole prompt again instead of reusing its cache. A server
  * that enforces a schema when `tool_choice` is `"none"` (`agency local
@@ -48,10 +48,7 @@ export class SmolMlx extends SmolOpenAiCompat {
     return toolsThenStructuredOutput({
       config,
       run: (one) => super._textSync(one),
-      formatConfig: (followUp) => ({
-        ...followUp,
-        rawAttributes: { ...followUp.rawAttributes, tool_choice: "none" },
-      }),
+      formatConfig: (followUp) => ({ ...followUp, toolChoice: "none" }),
     });
   }
 }

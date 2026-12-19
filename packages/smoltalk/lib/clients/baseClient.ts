@@ -35,7 +35,9 @@ import {
   type TextModel,
 } from "../models.js";
 import { unownedAttributes } from "../util/callerOptions.js";
+import { startDeadline } from "../util/deadline.js";
 import { supportedEffort } from "../util/effort.js";
+import { toolChoiceProblem, unforced } from "../util/toolChoice.js";
 import { resolveProvider } from "../util/provider.js";
 import { providerError } from "../util/providerError.js";
 import { isUnconstrainedSchema } from "../util/jsonSchema.js";
@@ -379,8 +381,8 @@ export class BaseClient implements SmolClient {
     if (config.reasoningEffort === undefined) {
       return config;
     }
-    const levels = this.textModelEntry(config)?.reasoning?.levels;
-    return { ...config, reasoningEffort: supportedEffort(config.reasoningEffort, levels) };
+    const facts = this.textModelEntry(config)?.reasoning;
+    return { ...config, reasoningEffort: supportedEffort(config.reasoningEffort, facts) };
   }
 
   async textSync(promptConfig: SmolConfig): Promise<Result<PromptResult>> {
@@ -405,8 +407,16 @@ export class BaseClient implements SmolClient {
       return failure(hostedError);
     }
 
-    const { continue: shouldContinue, newSmolConfig } =
-      this.checkForToolLoops(promptConfig);
+    const choiceProblem = toolChoiceProblem(promptConfig, this.textModelEntry(promptConfig));
+    if (choiceProblem) {
+      return failure(choiceProblem);
+    }
+
+    const deadline = startDeadline(promptConfig.timeoutMs, promptConfig.abortSignal);
+    const { continue: shouldContinue, newSmolConfig } = this.checkForToolLoops({
+      ...promptConfig,
+      abortSignal: deadline.signal,
+    });
     if (!shouldContinue) {
       return {
         success: true,
@@ -423,6 +433,10 @@ export class BaseClient implements SmolClient {
       }
       return success(this.finishResult(result.value, newSmolConfig));
     } catch (err) {
+      const timeout = deadline.error();
+      if (timeout) {
+        throw timeout;
+      }
       if (this.wasAborted(err, promptConfig)) {
         this.statelogClient?.debug("Request aborted or timed out", {
           reason: "Request was aborted",
@@ -530,12 +544,13 @@ export class BaseClient implements SmolClient {
             const newSmolConfig = {
               ...promptConfig,
               tools: newTools,
+              toolChoice: unforced(promptConfig.toolChoice),
             };
             return { continue: true, newSmolConfig };
           case "remove-all-tools":
             return {
               continue: true,
-              newSmolConfig: { ...promptConfig, tools: [] },
+              newSmolConfig: { ...promptConfig, tools: [], toolChoice: unforced(promptConfig.toolChoice) },
             };
           case "throw-error":
             throw new Error(
@@ -786,8 +801,17 @@ export class BaseClient implements SmolClient {
       return;
     }
 
-    const { continue: shouldContinue, newSmolConfig } =
-      this.checkForToolLoops(config);
+    const choiceProblem = toolChoiceProblem(config, this.textModelEntry(config));
+    if (choiceProblem) {
+      yield { type: "error", error: choiceProblem };
+      return;
+    }
+
+    const deadline = startDeadline(config.timeoutMs, config.abortSignal);
+    const { continue: shouldContinue, newSmolConfig } = this.checkForToolLoops({
+      ...config,
+      abortSignal: deadline.signal,
+    });
     if (!shouldContinue) {
       yield {
         type: "done",
@@ -804,6 +828,10 @@ export class BaseClient implements SmolClient {
         yield this.repairChunk(chunk, newSmolConfig);
       }
     } catch (err) {
+      const timeout = deadline.error();
+      if (timeout) {
+        throw timeout;
+      }
       if (this.wasAborted(err, config)) {
         this.statelogClient?.debug("Streaming request aborted or timed out", {
           reason: "Request was aborted",

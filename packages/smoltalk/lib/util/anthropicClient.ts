@@ -8,11 +8,12 @@ import Anthropic from "@anthropic-ai/sdk";
  */
 export function createAnthropicClient(
   apiKey: string,
-  headers: Record<string, string> = {},
+  options: { defaultHeaders?: Record<string, string>; timeout?: number; maxRetries?: number } = {},
 ): Anthropic {
   return new Anthropic({
+    ...options,
     dangerouslyAllowBrowser: true,
     apiKey,
-    defaultHeaders: { ...headers, "anthropic-version": "2023-06-01" },
+    defaultHeaders: { ...options.defaultHeaders, "anthropic-version": "2023-06-01" },
   });
 }

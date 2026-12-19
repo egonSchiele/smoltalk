@@ -2,6 +2,7 @@
 // is left out of it: request fields smoltalk builds, and headers that carry
 // the credential.
 
+import type { SmolConfig } from "../types.js";
 import { getLogger } from "./logger.js";
 import { sanitizeAttributes } from "./util.js";
 
@@ -47,4 +48,18 @@ export function callerHeaders(headers: Record<string, string> | undefined): Reco
     return false;
   });
   return Object.fromEntries(entries);
+}
+
+/** The OpenAI and Anthropic SDKs' options for how a request is sent. The
+ *  SDK's own time limit, 10 minutes, would cut a longer `timeoutMs` short. */
+export function sdkOptions(config: SmolConfig): {
+  defaultHeaders: Record<string, string>;
+  timeout?: number;
+  maxRetries?: number;
+} {
+  return {
+    defaultHeaders: callerHeaders(config.headers),
+    ...(config.timeoutMs !== undefined && { timeout: config.timeoutMs }),
+    ...(config.maxRetries !== undefined && { maxRetries: config.maxRetries }),
+  };
 }

@@ -119,6 +119,8 @@ export type TextModel = BaseModel & {
    *  never caches them (GPT-6.2 and later). See
    *  `SmolOpenAiResponses.convertMessages`. */
   instructionsAfterInput?: boolean;
+  /** False for a model that refuses a request that forces a tool call. */
+  forcedToolUse?: boolean;
   /** Pricing that applies above a context-size threshold (e.g. Gemini >200k). */
   longContext?: {
     thresholdTokens: number;
@@ -2138,6 +2140,7 @@ export const textModels = [
     family: "claude-opus",
     openWeights: false,
     temperatureSupported: false,
+    forcedToolUse: false,
     provider: "anthropic",
   },
   {
@@ -2169,6 +2172,7 @@ export const textModels = [
     family: "claude-fable",
     openWeights: false,
     temperatureSupported: false,
+    forcedToolUse: false,
     provider: "anthropic",
   },
   {
@@ -2200,6 +2204,7 @@ export const textModels = [
     family: "claude-fable",
     openWeights: false,
     temperatureSupported: false,
+    forcedToolUse: false,
     provider: "anthropic",
   },
   {
@@ -2386,6 +2391,7 @@ export const textModels = [
     family: "claude-sonnet",
     openWeights: false,
     temperatureSupported: false,
+    forcedToolUse: false,
     provider: "anthropic",
   },
   {

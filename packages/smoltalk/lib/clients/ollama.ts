@@ -114,7 +114,9 @@ export class SmolOllama extends BaseClient implements SmolClient {
       messages: config.messages.map((msg) => msg.toOllamaMessage()),
       model: this.getModel(),
     };
-    if (config.tools && config.tools.length > 0) {
+    // Ollama has no field for a tool choice. Leaving the tools out is the one
+    // choice it can be held to.
+    if (config.tools && config.tools.length > 0 && config.toolChoice !== "none") {
       request.tools = config.tools.map((tool) =>
         zodToOpenAITool(tool.name, tool.schema, { description: tool.description }),
       );

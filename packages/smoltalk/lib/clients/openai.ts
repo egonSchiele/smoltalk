@@ -16,7 +16,8 @@ import {
   ChatCompletionMessageToolCall,
 } from "openai/resources";
 import { ToolCall } from "../classes/ToolCall.js";
-import { callerHeaders } from "../util/callerOptions.js";
+import { sdkOptions } from "../util/callerOptions.js";
+import { chatToolChoice } from "../util/toolChoice.js";
 import { isFunctionToolCall } from "../util/util.js";
 import { getLogger } from "../util/logger.js";
 import { reasoningFromParts, type ReasoningPart } from "../util/reasoning.js";
@@ -48,7 +49,7 @@ export class SmolOpenAi extends BaseClient implements SmolClient {
     const options = this.resolveClientOptions(config);
     this.client = new OpenAI({
       ...options,
-      defaultHeaders: callerHeaders(config.headers),
+      ...sdkOptions(config),
       dangerouslyAllowBrowser: true,
     });
     this.logger = getLogger();
@@ -285,7 +286,9 @@ export class SmolOpenAi extends BaseClient implements SmolClient {
       messages,
       tools,
       ...(temperature !== undefined && { temperature }),
-      // OpenAI refuses this one on a request with no tools.
+      // OpenAI refuses these two on a request with no tools.
+      ...(tools !== undefined &&
+        config.toolChoice !== undefined && { tool_choice: chatToolChoice(config.toolChoice) }),
       ...(tools !== undefined &&
         config.parallelToolCalls !== undefined && {
           parallel_tool_calls: config.parallelToolCalls,
@@ -505,6 +508,9 @@ export class SmolOpenAi extends BaseClient implements SmolClient {
       const reasoningPart = this.readReasoning(delta);
       if (reasoningPart !== undefined) {
         reasoningParts.push(reasoningPart);
+        if (reasoningPart.text !== "") {
+          yield { type: "thinking", text: reasoningPart.text };
+        }
       }
       const deltaAnnotations = (delta as any).annotations;
       if (Array.isArray(deltaAnnotations)) {

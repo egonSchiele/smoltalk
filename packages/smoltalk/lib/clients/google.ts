@@ -1,5 +1,5 @@
 import { env } from "#platform";
-import { Content, GenerateContentConfig, GoogleGenAI, ThinkingLevel } from "@google/genai";
+import { Content, FunctionCallingConfig, GenerateContentConfig, GoogleGenAI, ThinkingLevel } from "@google/genai";
 import { EgonLog } from "../util/logger.js";
 import { ToolCall } from "../classes/ToolCall.js";
 import { getLogger } from "../util/logger.js";
@@ -22,6 +22,7 @@ import { providerError } from "../util/providerError.js";
 import { toolsThenStructuredOutput } from "./structuredAfterTools.js";
 import { callerHeaders } from "../util/callerOptions.js";
 import type { ReasoningEffort } from "../util/effort.js";
+import { googleToolChoice } from "../util/toolChoice.js";
 import { BaseClient } from "./baseClient.js";
 import { ModelName, getModelForProvider, isTextModel } from "../models.js";
 import type { ModelDataBlob } from "../modelData.js";
@@ -61,6 +62,7 @@ export function geminiSupportsToolCirculation(model: string): boolean {
 }
 
 const THINKING_LEVELS: Record<string, ThinkingLevel> = {
+  minimal: ThinkingLevel.MINIMAL,
   low: ThinkingLevel.LOW,
   medium: ThinkingLevel.MEDIUM,
   high: ThinkingLevel.HIGH,
@@ -68,8 +70,10 @@ const THINKING_LEVELS: Record<string, ThinkingLevel> = {
 };
 
 /** The thinking budget for an effort, on a model that takes a budget. Such a
- *  model has no levels, so BaseClient sends at most `high`. */
+ *  model lists no levels, so BaseClient sends `none`, or low to high. */
 const THINKING_BUDGETS: Record<ReasoningEffort, number> = {
+  none: 0,
+  minimal: 1024,
   low: 2048,
   medium: 8192,
   high: 16384,
@@ -330,7 +334,13 @@ export class SmolGoogle extends BaseClient implements SmolClient {
     if (!apiKey) {
       throw new Error("Google API key is required for SmolGoogle client.");
     }
-    this.client = createGoogleClient(apiKey, callerHeaders(config.headers));
+    this.client = createGoogleClient(apiKey, {
+      headers: callerHeaders(config.headers),
+      // Google counts the first request as an attempt.
+      ...(config.maxRetries !== undefined && {
+        retryOptions: { attempts: config.maxRetries + 1 },
+      }),
+    });
     this.logger = getLogger();
     this.model = new Model(config.model, config.provider, config.modelData);
   }
@@ -463,6 +473,13 @@ export class SmolGoogle extends BaseClient implements SmolClient {
           includeServerSideToolInvocations: true,
         };
       }
+    }
+
+    if (config.toolChoice !== undefined && tools.length > 0) {
+      genConfig.toolConfig = {
+        ...genConfig.toolConfig,
+        functionCallingConfig: googleToolChoice(config.toolChoice) as FunctionCallingConfig,
+      };
     }
 
     if (config.responseFormat) {

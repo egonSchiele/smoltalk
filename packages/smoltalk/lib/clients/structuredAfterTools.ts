@@ -45,7 +45,7 @@ function formatReply(result: PromptResult, fallback: string): PromptResult {
 /**
  * Makes the two requests. `run` sends one request. `formatConfig` turns the
  * follow-up config into one whose schema the provider will enforce: the MLX
- * client sets `tool_choice: "none"`, the others drop the tools.
+ * client sets `toolChoice: "none"`, the others drop the tools.
  *
  * When the reply fails the caller's validation, the caller sends the
  * conversation back with a request to fix it. The model has already answered
@@ -58,7 +58,10 @@ export async function toolsThenStructuredOutput(args: {
   run: (config: SmolConfig) => Promise<Result<PromptResult>>;
   formatConfig: (config: SmolConfig) => SmolConfig;
 }): Promise<Result<PromptResult>> {
-  const { config, run, formatConfig } = args;
+  const { config, run } = args;
+  // The format request never forces a tool: it has to answer in text.
+  const formatConfig = (followUp: SmolConfig) =>
+    args.formatConfig({ ...followUp, toolChoice: undefined });
 
   if (endsInValidationRetry(config.messages)) {
     const only = await run(formatConfig(config));
