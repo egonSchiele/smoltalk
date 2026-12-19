@@ -18,12 +18,9 @@ import { normalizeOllamaStopReason } from "../util/stopReason.js";
 import { sanitizeAttributes } from "../util/util.js";
 import { resolveBaseUrl } from "../util/provider.js";
 import { BaseClient, STREAM_ENDED_EARLY } from "./baseClient.js";
-import {
-  SmolContextWindowExceededError,
-  SmolError,
-  smolErrorForStatus,
-} from "../smolError.js";
+import { SmolError } from "../smolError.js";
 import { extractHttpErrorFields } from "../util/httpError.js";
+import { providerError } from "../util/providerError.js";
 import { ModelName } from "../models.js";
 import { CostEstimate, TokenUsage } from "../types.js";
 import { Model } from "../model.js";
@@ -101,11 +98,8 @@ export class SmolOllama extends BaseClient implements SmolClient {
       // Ollama's SDK words a dropped stream its own way.
       throw new SmolError(STREAM_ENDED_EARLY, { cause: error });
     }
-    if (msg.includes("context length") || msg.includes("context window")) {
-      throw new SmolContextWindowExceededError((error as Error).message, http);
-    }
     if (http.status !== undefined) {
-      throw smolErrorForStatus((error as Error).message, http);
+      throw providerError((error as Error).message, http);
     }
     throw error;
   }

@@ -334,3 +334,24 @@ describe("SmolOpenAiResponses raw stream", () => {
     expect(error.message).not.toMatch(/stream ended/);
   });
 });
+
+it("counts cache writes apart from the input, at the write price", async () => {
+  const provider = new SmolOpenAiResponses({
+    model: "gpt-6.2-sol",
+    provider: "openai-responses",
+    messages: [],
+    apiKey: { openAi: "k" },
+  });
+  const { usage, cost } = (provider as any).calculateUsageAndCost({
+    input_tokens: 1_000_000,
+    input_tokens_details: { cached_tokens: 200_000, cache_write_tokens: 300_000 },
+    output_tokens: 0,
+    total_tokens: 1_000_000,
+  });
+  expect(usage).toMatchObject({
+    inputTokens: 500_000,
+    cachedInputTokens: 200_000,
+    cacheCreationInputTokens: 300_000,
+  });
+  expect(cost.cacheCreationInputCost).toBeGreaterThan(0);
+});

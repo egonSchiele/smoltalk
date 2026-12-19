@@ -277,3 +277,24 @@ describe("the model list for openai-subscription", () => {
     expect(result.value.cost).toBeUndefined();
   });
 });
+
+describe("the plan's limits", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it.each([
+    ["subscription_sharing_usage_limit_exceeded", 429, "SmolQuotaError"],
+    ["subscription_sharing_workplace_individual_usage_limit_exceeded", 429, "SmolQuotaError"],
+    ["subscription_sharing_usage_unavailable", 503, "SmolOverloadedError"],
+  ])("%s is sent once and is a %s", async (code, status, name) => {
+    let sent = 0;
+    vi.stubGlobal("fetch", async () => {
+      sent += 1;
+      return new Response(JSON.stringify({ error: { code, message: "No." } }), {
+        status,
+        headers: { "content-type": "application/json" },
+      });
+    });
+    await expect(makeClient().textSync(config())).rejects.toMatchObject({ name, code });
+    expect(sent).toBe(1);
+  });
+});

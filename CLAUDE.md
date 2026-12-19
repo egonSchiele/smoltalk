@@ -244,6 +244,29 @@ The rules:
   riddle. OpenAI may also refuse the request from an organization it has not
   verified. The option is off by default for that reason.
 
+## Errors, refusals and usage
+
+- **Errors.** Every client sorts a provider's error with
+  `providerError(message, options)` in `lib/util/providerError.ts`: by the
+  provider's code, then by what the status settles, then by the message. A 429
+  is never a prompt that is too long, because Gemini's message for a
+  per-minute limit names a token count. A client adds only what is its own,
+  such as the ChatGPT plan's codes (`PLAN_ERRORS`).
+- **Refusals** are replies, not errors: the model's words are the `output`, and
+  `stopReason` is `"content_filter"`, on every provider that has them.
+  `textWithRetry` returns such a reply unchecked even in strict mode, since
+  asking again for JSON does not change the answer, so a strict caller must
+  check `stopReason` before reading `output` as its schema. A prompt Google
+  blocks has no reply, so it throws `SmolContentPolicyError`.
+- **Usage** covers every request a call made, strict retries included
+  (`combinedSpend`). `reasoningTokens` is part of `outputTokens`, not added to
+  it. OpenAI's cache writes are `cacheCreationInputTokens`, billed above the
+  input rate from GPT-5.6 on.
+- **Anthropic's `max_tokens`.** The SDK refuses to send a request over about
+  21,000 unstreamed, so a sync call over that is read as a stream
+  (`resultOfStream`, which the ChatGPT plan uses for every call). A thinking
+  budget is lowered to fit a cap the caller set, and the cap is never raised.
+
 ## Reading a stream
 
 Every client reads its provider's stream through `BaseClient.readStream`, and
@@ -274,13 +297,13 @@ Copy a call with `withArguments`, which keeps everything else it carries.
 Google rejects a request with both function calling and a JSON schema, and a
 local server (`mlx`, `llama-cpp`) accepts one but leaves the schema
 unenforced. All three clients make such a call as two requests: the tool
-round, then the reply in the schema. Google does it inside
-`SmolGoogle._textSync`. The two local clients share
+round, then the reply in the schema. They share
 `lib/clients/structuredAfterTools.ts`, which keeps the whole conversation in
-the second request; each client passes a `formatConfig` saying how its
-backend is made to enforce the schema (`tool_choice: "none"` for `mlx`, no
-tools for `llama-cpp`). `responseFormatOptions.separateFromTools: false`
-turns it off for the local clients. Streaming is never split.
+the second request, and the first request's web searches on the result. Each
+client passes a `formatConfig` saying how its backend is made to enforce the
+schema (`tool_choice: "none"` for `mlx`, no tools for the others).
+`responseFormatOptions.separateFromTools: false` turns it off for the local
+clients; Google always splits. Streaming is never split.
 
 `textWithRetry` calls `_textSync` again when a strict reply fails validation.
 The shared helper must not run the tool round on that call: the model could
@@ -426,6 +449,8 @@ subscription?".
   path does; the subscription's sync path is that stream path.
 - **Streaming only.** The route refuses unstreamed requests, so `_textSync`
   reads `_textStream` and returns its `done` result.
+- **No retries in the SDK** (`maxRetries: 0`, as in OpenAI's sample): it would
+  send a used-up plan's request three times.
 - **No cost.** The plan or the user's ChatGPT credits pay, and no response
   says which, so `calculateUsageAndCost` keeps the token counts only. The
   provider is aliased to `openai-responses`, then `openai`, in
