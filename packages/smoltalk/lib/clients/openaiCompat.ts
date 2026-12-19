@@ -24,6 +24,12 @@ export class SmolOpenAiCompat extends SmolOpenAi {
     return { inputModalities: ["image", "pdf"], audioFormats: [] };
   }
 
+  /** An arbitrary server may never send a finish reason, and a reply from it
+   *  must not fail for that. The named providers below this class do. */
+  protected override alwaysSendsFinish(): boolean {
+    return false;
+  }
+
   /** Compatible servers such as vLLM, DeepSeek and Kimi return reasoning in
    *  `reasoning_content`; some return it in `reasoning`. It goes back in
    *  the field it came in. */

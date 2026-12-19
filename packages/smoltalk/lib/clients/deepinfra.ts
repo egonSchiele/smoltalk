@@ -11,6 +11,10 @@ import { resolveApiKey, resolveBaseUrl } from "../util/provider.js";
  * - Cost: reads `usage.estimated_cost` (USD).
  */
 export class SmolDeepInfra extends SmolOpenAiCompat {
+  protected override alwaysSendsFinish(): boolean {
+    return true;
+  }
+
   protected resolveClientOptions(config: SmolConfig): {
     apiKey: string;
     baseURL: string;

@@ -200,7 +200,7 @@ describe("SmolAnthropic._textStream — structured output request wiring", () =>
               delta: { type: "text_delta", text: '"plan":["x"]}' },
             },
             { type: "content_block_stop", index: 0 },
-            { type: "message_delta", usage: { output_tokens: 7 } },
+            { type: "message_delta", delta: { stop_reason: "end_turn" }, usage: { output_tokens: 7 } },
           ]);
         },
       },

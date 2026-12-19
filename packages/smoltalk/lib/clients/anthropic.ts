@@ -622,7 +622,16 @@ export class SmolAnthropic extends BaseClient implements SmolClient {
     };
   }
 
-  private rethrowAsSmolError(error: unknown): never {
+  /** The SDK reports a connection that broke partway through a stream as
+   *  "Connection error.", whatever the transport said. */
+  protected override isLostConnection(error: unknown): boolean {
+    return (
+      error instanceof Anthropic.APIConnectionError &&
+      !(error instanceof Anthropic.APIConnectionTimeoutError)
+    );
+  }
+
+  protected override rethrowAsSmolError(error: unknown): never {
     if (error instanceof Anthropic.APIError) {
       const http = { ...extractHttpErrorFields(error), cause: error };
       const msg = error.message.toLowerCase();
@@ -825,7 +834,11 @@ export class SmolAnthropic extends BaseClient implements SmolClient {
     // rebuild would reorder it.
     const streamedBlocks: StreamedBlocks = {};
 
-    for await (const event of stream as any) {
+    for await (const event of this.readStream(
+      stream as unknown as AsyncIterable<any>,
+      signal,
+      (event) => event.type === "message_stop" || Boolean(event.delta?.stop_reason),
+    )) {
       addStreamEvent(streamedBlocks, event);
       if (event.type === "message_start") {
         const u = event.message.usage;

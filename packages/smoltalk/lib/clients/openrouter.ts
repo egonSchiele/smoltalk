@@ -148,6 +148,10 @@ export function markAnthropicCacheBreakpoints(
  *   their requests are left as they are.
  */
 export class SmolOpenRouter extends SmolOpenAiCompat {
+  protected override alwaysSendsFinish(): boolean {
+    return true;
+  }
+
   protected resolveClientOptions(config: SmolConfig): {
     apiKey: string;
     baseURL: string;

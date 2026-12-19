@@ -8,7 +8,29 @@ type OpenAIToolParameters = {
   properties: Record<string, any>;
   required?: string[];
   additionalProperties?: boolean;
+  $defs?: Record<string, unknown>;
 };
+
+/** A tool's input as JSON Schema, and the description its schema carries.
+ *  Every provider's tool is built from this. `$defs` holds the types a
+ *  recursive schema refers to, so a `$ref` never points at nothing. */
+function toolInput(schema: z.ZodType): {
+  parameters: Omit<OpenAIToolParameters, "additionalProperties"> & { required: string[] };
+  description?: string;
+} {
+  const jsonSchema = sanitizeJsonSchema(schema.toJSONSchema()) as ReturnType<
+    z.ZodType["toJSONSchema"]
+  >;
+  return {
+    parameters: {
+      type: "object",
+      properties: jsonSchema.properties ?? {},
+      required: jsonSchema.required ?? [],
+      ...(jsonSchema.$defs && { $defs: jsonSchema.$defs }),
+    },
+    description: jsonSchema.description,
+  };
+}
 
 type OpenAITool = {
   type: "function";
@@ -28,28 +50,9 @@ export function zodToOpenAITool(
   }> = {},
 ): OpenAITool {
   validateToolName(name);
-  // Convert Zod schema to JSON Schema
-  const jsonSchema = sanitizeJsonSchema(schema.toJSONSchema()) as ReturnType<
-    z.ZodType["toJSONSchema"]
-  >;
-
-  let description: string = "";
-  if (options?.description) {
-    description = options.description;
-  } else if (
-    typeof jsonSchema === "object" &&
-    "description" in jsonSchema &&
-    typeof jsonSchema.description === "string"
-  ) {
-    description = jsonSchema.description;
-  }
-
-  // Build the parameters object
-  const parameters: OpenAIToolParameters = {
-    type: "object",
-    properties: jsonSchema.properties || {},
-    required: jsonSchema.required || [],
-  };
+  const input = toolInput(schema);
+  const description = options.description || input.description || "";
+  const parameters: OpenAIToolParameters = input.parameters;
 
   const strict = options?.strict || false;
 
@@ -88,37 +91,15 @@ export function zodToOpenAIResponsesTool(
   }> = {},
 ): OpenAIResponsesFunctionTool {
   validateToolName(name);
-  const jsonSchema = sanitizeJsonSchema(schema.toJSONSchema()) as ReturnType<
-    z.ZodType["toJSONSchema"]
-  >;
-
-  const strict = options?.strict ?? false;
-
-  const parameters: OpenAIToolParameters = {
-    type: "object",
-    properties: jsonSchema.properties || {},
-    required: jsonSchema.required || [],
-    additionalProperties: !strict,
-  };
-
+  const input = toolInput(schema);
+  const strict = options.strict ?? false;
   const tool: OpenAIResponsesFunctionTool = {
     type: "function",
     name,
-    parameters,
+    parameters: { ...input.parameters, additionalProperties: !strict },
     strict,
   };
-
-  let description: string | undefined;
-  if (options?.description) {
-    description = options.description;
-  } else if (
-    typeof jsonSchema === "object" &&
-    "description" in jsonSchema &&
-    typeof jsonSchema.description === "string"
-  ) {
-    description = jsonSchema.description;
-  }
-
+  const description = options.description || input.description;
   if (description) {
     tool.description = description;
   }
@@ -133,6 +114,7 @@ export type AnthropicTool = {
     type: "object";
     properties: Record<string, any>;
     required?: string[];
+    $defs?: Record<string, unknown>;
   };
 };
 
@@ -144,30 +126,9 @@ export function zodToAnthropicTool(
   }> = {},
 ): AnthropicTool {
   validateToolName(name);
-  const jsonSchema = sanitizeJsonSchema(schema.toJSONSchema()) as ReturnType<
-    z.ZodType["toJSONSchema"]
-  >;
-
-  let description: string | undefined;
-  if (options?.description) {
-    description = options.description;
-  } else if (
-    typeof jsonSchema === "object" &&
-    "description" in jsonSchema &&
-    typeof jsonSchema.description === "string"
-  ) {
-    description = jsonSchema.description;
-  }
-
-  const tool: AnthropicTool = {
-    name,
-    input_schema: {
-      type: "object",
-      properties: jsonSchema.properties || {},
-      required: jsonSchema.required || [],
-    },
-  };
-
+  const input = toolInput(schema);
+  const tool: AnthropicTool = { name, input_schema: input.parameters };
+  const description = options.description || input.description;
   if (description) {
     tool.description = description;
   }
@@ -175,41 +136,32 @@ export function zodToAnthropicTool(
   return tool;
 }
 
+/** JSON Schema keywords Google's API does not support. */
+const UNSUPPORTED_BY_GOOGLE = ["additionalProperties", "$schema", "strict"];
+
+/** Keywords whose value maps names to schemas. The names are the tool
+ *  author's, so a parameter called `strict` is kept. */
+const NAMED_SCHEMAS = ["properties", "$defs"];
+
 /**
  * Removes properties that Google's API doesn't support from JSON schemas
  */
-function removeUnsupportedProperties(
-  obj: Record<string, unknown>,
-): Record<string, unknown> {
-  if (typeof obj === "object" && obj !== null) {
-    const newObj = { ...obj };
-
-    // Remove properties that Google's API doesn't support
-    delete newObj.additionalProperties;
-    delete newObj.$schema;
-    delete newObj.strict;
-
-    // Recursively process nested objects and arrays
-    for (const key in newObj) {
-      if (key in newObj) {
-        if (Array.isArray(newObj[key])) {
-          newObj[key] = (newObj[key] as unknown[]).map((item) =>
-            typeof item === "object" && item !== null
-              ? removeUnsupportedProperties(item as Record<string, unknown>)
-              : item,
-          );
-        } else if (typeof newObj[key] === "object" && newObj[key] !== null) {
-          newObj[key] = removeUnsupportedProperties(
-            newObj[key] as Record<string, unknown>,
-          );
-        }
-      }
-    }
-
-    return newObj;
+function removeUnsupportedProperties<Schema>(schema: Schema): Schema {
+  if (Array.isArray(schema)) {
+    return schema.map(removeUnsupportedProperties) as Schema;
   }
-
-  return obj;
+  if (typeof schema !== "object" || schema === null) {
+    return schema;
+  }
+  const kept = Object.entries(schema).filter(([key]) => !UNSUPPORTED_BY_GOOGLE.includes(key));
+  const cleaned = kept.map(([key, value]) => {
+    if (!NAMED_SCHEMAS.includes(key)) {
+      return [key, removeUnsupportedProperties(value)];
+    }
+    const named = Object.entries(value).map(([name, sub]) => [name, removeUnsupportedProperties(sub)]);
+    return [key, Object.fromEntries(named)];
+  });
+  return Object.fromEntries(cleaned) as Schema;
 }
 
 /**

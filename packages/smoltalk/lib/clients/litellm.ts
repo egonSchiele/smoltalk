@@ -13,6 +13,10 @@ import { resolveApiKey, resolveBaseUrl } from "../util/provider.js";
  *   smoltalk model registry.
  */
 export class SmolLiteLlm extends SmolOpenAiCompat {
+  protected override alwaysSendsFinish(): boolean {
+    return true;
+  }
+
   protected resolveClientOptions(config: SmolConfig): {
     apiKey: string;
     baseURL: string;

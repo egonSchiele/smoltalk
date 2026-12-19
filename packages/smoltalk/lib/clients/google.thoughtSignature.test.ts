@@ -172,6 +172,7 @@ function streamOf(chunks: any[]) {
   return {
     async *[Symbol.asyncIterator]() {
       for (const c of chunks) yield c;
+      yield { candidates: [{ finishReason: "STOP" }] };
     },
   };
 }
@@ -315,6 +316,44 @@ describe("Google: thought_signature on the streaming path (error 2)", () => {
     expect(toolCalls[0].toolCall.name).toBe("foo");
     expect(toolCalls[0].toolCall.arguments).toEqual({ x: 1 });
     expect(toolCalls[0].toolCall.thoughtSignature).toBe("LATE");
+  });
+
+  it("reads a second part with arguments as a second call", async () => {
+    const call = (x: number) => ({ functionCall: { name: "foo", args: { x } } });
+    const client = makeClient();
+    (client as any).client = {
+      models: {
+        generateContentStream: async () =>
+          streamOf([
+            { candidates: [{ content: { parts: [call(1), call(2)] } }] },
+            { candidates: [{ content: { parts: [{ functionCall: { name: "foo" }, thoughtSignature: "LATE" }] } }] },
+          ]),
+      },
+    };
+    const chunks = await collect(
+      (client as any)._textStream({ model: "gemini-3-pro-preview", messages: [] }),
+    );
+    const toolCalls = chunks.filter((c) => c.type === "tool_call").map((c) => c.toolCall.toJSON());
+    // No id is made up from the name: the two calls would share it.
+    expect(toolCalls).toEqual([
+      { id: "", name: "foo", arguments: { x: 1 } },
+      { id: "", name: "foo", arguments: { x: 2 }, thoughtSignature: "LATE" },
+    ]);
+  });
+
+  it("keeps two calls that take no arguments", async () => {
+    const client = makeClient();
+    const now = { functionCall: { name: "now" } };
+    (client as any).client = {
+      models: {
+        generateContentStream: async () =>
+          streamOf([{ candidates: [{ content: { parts: [{ ...now, thoughtSignature: "S" }, now] } }] }]),
+      },
+    };
+    const chunks = await collect(
+      (client as any)._textStream({ model: "gemini-3-pro-preview", messages: [] }),
+    );
+    expect(chunks.filter((c) => c.type === "tool_call")).toHaveLength(2);
   });
 });
 

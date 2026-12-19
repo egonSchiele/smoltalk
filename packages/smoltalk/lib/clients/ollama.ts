@@ -1,5 +1,5 @@
 import { EgonLog } from "../util/logger.js";
-import { ChatRequest, Message, Ollama } from "#ollama";
+import { ChatRequest, ChatResponse, Message, Ollama } from "#ollama";
 import { ToolCall as OllamaToolCall } from "#ollama";
 import { ToolCall } from "../classes/ToolCall.js";
 import { getLogger } from "../util/logger.js";
@@ -12,14 +12,15 @@ import {
   StreamChunk,
   success,
 } from "../types.js";
-import { zodToGoogleTool } from "../util/tool.js";
+import { zodToOpenAITool } from "../util/tool.js";
 import { responseFormatToJsonSchema } from "../util/jsonSchema.js";
 import { normalizeOllamaStopReason } from "../util/stopReason.js";
 import { sanitizeAttributes } from "../util/util.js";
 import { resolveBaseUrl } from "../util/provider.js";
-import { BaseClient } from "./baseClient.js";
+import { BaseClient, STREAM_ENDED_EARLY } from "./baseClient.js";
 import {
   SmolContextWindowExceededError,
+  SmolError,
   smolErrorForStatus,
 } from "../smolError.js";
 import { extractHttpErrorFields } from "../util/httpError.js";
@@ -29,6 +30,15 @@ import { Model } from "../model.js";
 
 export const DEFAULT_OLLAMA_HOST = "http://localhost:11434";
 export type SmolOllamaConfig = SmolConfig;
+
+/** The tool calls on an Ollama message. Older servers send no ids, which the
+ *  SDK's types do not have either. */
+function readToolCalls(message: Message | undefined): ToolCall[] {
+  return (message?.tool_calls ?? []).map((call) => {
+    const { id = "" } = call as OllamaToolCall & { id?: string };
+    return new ToolCall(id, call.function.name, call.function.arguments ?? {});
+  });
+}
 
 export class SmolOllama extends BaseClient implements SmolClient {
   private logger: EgonLog;
@@ -84,9 +94,13 @@ export class SmolOllama extends BaseClient implements SmolClient {
     return { usage, cost };
   }
 
-  private rethrowAsSmolError(error: unknown): never {
+  protected override rethrowAsSmolError(error: unknown): never {
     const http = { ...extractHttpErrorFields(error), cause: error };
     const msg = ((error as Error).message || "").toLowerCase();
+    if (msg.includes("did not receive done")) {
+      // Ollama's SDK words a dropped stream its own way.
+      throw new SmolError(STREAM_ENDED_EARLY, { cause: error });
+    }
     if (msg.includes("context length") || msg.includes("context window")) {
       throw new SmolContextWindowExceededError((error as Error).message, http);
     }
@@ -96,21 +110,15 @@ export class SmolOllama extends BaseClient implements SmolClient {
     throw error;
   }
 
-  async _textSync(config: SmolConfig): Promise<Result<PromptResult>> {
-    const messages = config.messages.map((msg) => msg.toOllamaMessage());
-
-    const tools = (config.tools || []).map((tool) => {
-      return zodToGoogleTool(tool.name, tool.schema, {
-        description: tool.description,
-      });
-    });
-
+  private buildRequest(config: SmolConfig): ChatRequest {
     const request: ChatRequest = {
-      messages,
+      messages: config.messages.map((msg) => msg.toOllamaMessage()),
       model: this.getModel(),
     };
-    if (tools.length > 0) {
-      request.tools = tools.map((t) => ({ type: "function", function: t }));
+    if (config.tools && config.tools.length > 0) {
+      request.tools = config.tools.map((tool) =>
+        zodToOpenAITool(tool.name, tool.schema, { description: tool.description }),
+      );
     }
     if (config.responseFormat) {
       request.format = responseFormatToJsonSchema(config.responseFormat);
@@ -118,7 +126,11 @@ export class SmolOllama extends BaseClient implements SmolClient {
     if (config.maxTokens !== undefined) {
       request.options = { num_predict: config.maxTokens };
     }
-    Object.assign(request, sanitizeAttributes(config.rawAttributes));
+    return Object.assign(request, sanitizeAttributes(config.rawAttributes));
+  }
+
+  async _textSync(config: SmolConfig): Promise<Result<PromptResult>> {
+    const request = this.buildRequest(config);
 
     this.logger.debug(
       "Sending request to Ollama:",
@@ -146,19 +158,7 @@ export class SmolOllama extends BaseClient implements SmolClient {
     this.statelogClient?.promptResponse(result as any);
 
     const output = result.message?.content || null;
-    const toolCalls: ToolCall[] = [];
-    if (result.message?.tool_calls) {
-      for (const tc of result.message.tool_calls) {
-        const tool_call = tc as OllamaToolCall & { id: string };
-        toolCalls.push(
-          new ToolCall(
-            tool_call.id,
-            tool_call.function.name,
-            tool_call.function.arguments || {},
-          ),
-        );
-      }
-    }
+    const toolCalls = readToolCalls(result.message);
 
     // Extract usage and calculate cost
     const { usage, cost } = this.calculateUsageAndCost(result);
@@ -181,29 +181,7 @@ export class SmolOllama extends BaseClient implements SmolClient {
   }
 
   async *_textStream(config: SmolConfig): AsyncGenerator<StreamChunk> {
-    const messages = config.messages.map((msg) => msg.toOllamaMessage());
-
-    const tools = (config.tools || []).map((tool) => {
-      return zodToGoogleTool(tool.name, tool.schema, {
-        description: tool.description,
-      });
-    });
-
-    const request: ChatRequest = {
-      messages,
-      model: this.getModel(),
-      stream: true,
-    };
-    if (tools.length > 0) {
-      request.tools = tools.map((t) => ({ type: "function", function: t }));
-    }
-    if (config.responseFormat) {
-      request.format = responseFormatToJsonSchema(config.responseFormat);
-    }
-    if (config.maxTokens !== undefined) {
-      request.options = { num_predict: config.maxTokens };
-    }
-    Object.assign(request, sanitizeAttributes(config.rawAttributes));
+    const request = { ...this.buildRequest(config), stream: true as const };
 
     this.logger.debug(
       "Sending streaming request to Ollama:",
@@ -217,19 +195,24 @@ export class SmolOllama extends BaseClient implements SmolClient {
       signal.addEventListener("abort", abortHandler, { once: true });
     }
     try {
-      // @ts-ignore
-      const stream = await this.client.chat(request);
+      let stream;
+      try {
+        stream = await this.client.chat(request);
+      } catch (error) {
+        this.rethrowAsSmolError(error);
+      }
 
       let content = "";
-      const toolCallsMap = new Map<
-        string,
-        { id: string; name: string; arguments: any }
-      >();
+      const toolCalls: ToolCall[] = [];
       let usage: TokenUsage | undefined;
       let cost: CostEstimate | undefined;
       let lastChunk: any;
 
-      for await (const chunk of stream) {
+      for await (const chunk of this.readStream(
+        stream,
+        signal,
+        (event) => event.done,
+      )) {
         lastChunk = chunk;
         // Handle text content
         if (chunk.message?.content) {
@@ -238,30 +221,8 @@ export class SmolOllama extends BaseClient implements SmolClient {
         }
 
         // Handle tool calls
-        if (chunk.message?.tool_calls) {
-          for (const tc of chunk.message.tool_calls) {
-            const tool_call = tc as OllamaToolCall & { id: string };
-            const id = tool_call.id || tool_call.function.name || "";
-            const name = tool_call.function.name || "";
-
-            if (!toolCallsMap.has(id)) {
-              toolCallsMap.set(id, {
-                id: id,
-                name: name,
-                arguments: tool_call.function.arguments || {},
-              });
-            } else {
-              // Merge arguments if tool call is split across chunks
-              const existing = toolCallsMap.get(id)!;
-              if (tool_call.function.arguments) {
-                existing.arguments = {
-                  ...existing.arguments,
-                  ...tool_call.function.arguments,
-                };
-              }
-            }
-          }
-        }
+        // Ollama sends each call whole.
+        toolCalls.push(...readToolCalls(chunk.message));
       }
 
       this.logger.debug("Streaming response completed from Ollama");
@@ -275,10 +236,7 @@ export class SmolOllama extends BaseClient implements SmolClient {
       this.statelogClient?.promptResponse({ content, usage, cost });
 
       // Yield tool calls
-      const toolCalls: ToolCall[] = [];
-      for (const tc of toolCallsMap.values()) {
-        const toolCall = new ToolCall(tc.id, tc.name, tc.arguments);
-        toolCalls.push(toolCall);
+      for (const toolCall of toolCalls) {
         yield { type: "tool_call", toolCall };
       }
 
@@ -296,8 +254,6 @@ export class SmolOllama extends BaseClient implements SmolClient {
         result.rawStopReason = rawStopReason;
       }
       yield { type: "done", result };
-    } catch (error) {
-      this.rethrowAsSmolError(error);
     } finally {
       if (signal && abortHandler) {
         signal.removeEventListener("abort", abortHandler);

@@ -330,8 +330,7 @@ describe("SmolOpenAiResponses raw stream", () => {
       error = err;
     }
 
-    expect(error).toBeInstanceOf(SmolError);
-    expect(error.message).toBe("Request was aborted.");
+    expect(error.name).toBe("AbortError");
     expect(error.message).not.toMatch(/stream ended/);
   });
 });
