@@ -1,5 +1,39 @@
 # Changelog
 
+## smoltalk 0.24.0 (2026-12-20)
+
+### Added
+
+- `toolChoice` (`"auto"`, `"none"`, `"required"`, or `{ tool }`) says whether the model may, must, or must not call a tool. Models that refuse a forced call, such as `claude-opus-5-5` and `claude-sonnet-5-5`, return a failure before anything is sent.
+- `timeoutMs` is one deadline for the whole call, retries and streaming included. If the timeout gets triggered, the call throws a `SmolTimeoutError`.
+- use `maxRetries` to set how many times the provider's SDK retries a failed request, and use `headers` to add HTTP headers to every request. Headers can't replace the credential.
+- `reasoningEffort` now also takes `none`, `minimal`, `xhigh`, and `max`.
+- set `isError` on tool messages to tell Anthropic and Gemini that the tool failed.
+- `ToolCall.invalidArguments` holds the text of tool arguments that weren't a JSON object, such as a call cut off partway.
+- `TokenUsage.reasoningTokens` tracks how many of the output tokens were spent on reasoning.
+
+### Changed
+
+- Removed the `hooks` and `numSuggestions` options, which did nothing.
+- `temperature` now takes effect on Chat Completions, OpenRouter, Gemini, and Ollama, where it was silently dropped. Replies may change if you already set it.
+- `rawAttributes` can no longer replace fields smoltalk builds, such as the model, messages, or token cap. Those are left out with a warning.
+- OpenAI Responses: system messages now go in `input` instead of `instructions`, so a system message that changes no longer breaks the prompt cache for the whole chat.
+- Reasoning now streams as it is written on OpenAI, OpenRouter, and Anthropic. Anthropic used to send one `thinking` chunk per block; now it sends several, with the `signature` on a last, empty one.
+- A refusal from OpenAI is now the `output`, with `stopReason: "content_filter"`, as on Anthropic. Strict mode returns a refusal without checking it against the schema, so check `stopReason` first.
+- A failed Responses reply and a blocked Gemini prompt now throw instead of looking like empty answers.
+
+### Fixed
+
+- A stream that is aborted or dropped partway no longer looks like a finished reply. A dropped one throws a "stream ended" error, except on `openai-compat`, which only warns.
+- Errors are sorted the same way for every provider. A Gemini per-minute token limit is no longer reported as a full context window, and OpenRouter context overflows and used-up credit are recognized.
+- Usage and cost now include OpenAI cache writes, strict-mode retries, streamed Gemini searches, and Responses replies that stopped at the token limit.
+- Strict mode now validates the last retry too, and `numRetries: 0` means no retries.
+- Anthropic: sync calls work with `maxTokens` above about 21,000, the thinking budget is lowered to fit under `maxTokens`, and a failed web search no longer throws an error.
+- Gemini and Ollama: streams no longer lose one of two parallel calls to the same tool.
+- Gemini: with both tools and a `responseFormat`, the model's first answer is now included in the second request.
+- Ollama: tool parameters are now sent to the model, and past tool calls are sent in the right format.
+- Recursive tool schemas keep their `$defs`.
+
 ## smoltalk 0.23.2 (2026-12-17)
 
 ### Added
