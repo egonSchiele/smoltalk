@@ -70,7 +70,7 @@ describe("baked-in hosted-tool catalog", () => {
     expect(maps?.models?.length).toBeGreaterThan(0);
     expect(
       maps?.models?.every(
-        (m) => m.startsWith("gemini-4") || m.startsWith("gemini-3") || m.startsWith("gemini-2.5-"),
+        (m) => m === "gemini-helium" || m.startsWith("gemini-4") || m.startsWith("gemini-3") || m.startsWith("gemini-2.5-"),
       ),
     ).toBe(true);
     expect(maps?.models).toContain("gemini-2.5-flash-lite");

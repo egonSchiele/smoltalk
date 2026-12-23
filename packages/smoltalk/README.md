@@ -529,7 +529,7 @@ const search = getHostedTools({ category: "web_search" });
 // Effective pricing for a tool on a specific model (applies per-model overrides):
 const first = search[0];
 if (first) {
-  console.log(hostedToolPricingFor(first, "gemini-2.5-pro"));
+  console.log(hostedToolPricingFor(first, "gemini-2.5-flash-lite"));
 }
 ```
 

@@ -309,8 +309,7 @@ export const textToSpeechModels = [
     type: "text-to-speech",
     modelName: "gemini-3.1-flash-tts-preview",
     provider: "google",
-    disabled: true,
-    description: "DEPRECATED: shuts down December 18, 2026 (postponed from November 17, 2026); migrate to gemini-3.8-flash-tts or gemini-3.8-flash-lite-tts.",
+    description: "Legacy preview model. Scheduled shutdown January 30, 2027 (postponed from December 18, 2026); migrate to gemini-3.8-flash-tts or gemini-3.8-flash-lite-tts.",
     inputTokenCost: 1.0, // $/1M text-input tokens, verified 2026-09-21
     outputAudioTokenCost: 20.0, // $/1M audio-output tokens
     formats: ["pcm", "wav"],
@@ -319,8 +318,7 @@ export const textToSpeechModels = [
     type: "text-to-speech",
     modelName: "gemini-2.5-flash-preview-tts",
     provider: "google",
-    disabled: true,
-    description: "DEPRECATED: shuts down December 18, 2026 (postponed from November 17, 2026); migrate to gemini-3.8-flash-tts or gemini-3.8-flash-lite-tts.",
+    description: "Legacy preview model. Scheduled shutdown January 30, 2027 (postponed from December 18, 2026); migrate to gemini-3.8-flash-tts or gemini-3.8-flash-lite-tts.",
     inputTokenCost: 0.5, // $/1M text-input tokens, verified 2026-08-09
     outputAudioTokenCost: 10.0, // $/1M audio-output tokens
     formats: ["pcm", "wav"],
@@ -329,8 +327,7 @@ export const textToSpeechModels = [
     type: "text-to-speech",
     modelName: "gemini-2.5-pro-preview-tts",
     provider: "google",
-    disabled: true,
-    description: "DEPRECATED: shuts down December 18, 2026 (postponed from November 17, 2026); migrate to gemini-3.8-flash-tts or gemini-3.8-flash-lite-tts.",
+    description: "Legacy preview model. Scheduled shutdown January 30, 2027 (postponed from December 18, 2026); migrate to gemini-3.8-flash-tts or gemini-3.8-flash-lite-tts.",
     inputTokenCost: 1.0, // $/1M text-input tokens, verified 2026-08-09
     outputAudioTokenCost: 20.0, // $/1M audio-output tokens
     formats: ["pcm", "wav"],
@@ -1562,8 +1559,37 @@ export const textModels = [
   },
   {
     type: "text",
+    modelName: "gemini-helium",
+    description: "Gemini Helium (GA December 18, 2026), Google's fast, efficient model for high-volume workloads, parallel subagents, computer use and coding. Succeeds gemini-4-hydrogen at the same price. 1M context window (a unified input and output limit), 64K output per request by default (up to 1,048,576 with background execution); maxInputTokens leaves room for a full 64K output. $1.50 input (all modalities) / $7.50 output / $0.075 cache read per 1M; no long-context tier. Has a free tier. Implicit caching only; explicit caching is not supported. From January 12, 2027, cache writes on Gemini 4 models cost 1.25x the input rate. Thinking levels minimal/low/medium/high/xhigh (default high). Out-of-range temperature/top_p return a 400; in-range values are ignored. PDFs are sent as page images only by default.",
+    maxInputTokens: 983040,
+    maxOutputTokens: 65536,
+    inputTokenCost: 1.5,
+    cachedInputTokenCost: 0.075,
+    outputTokenCost: 7.5,
+    outputTokensPerSecond: 234,
+    inputAudioTokenCost: 1.5,
+    reasoning: {
+      levels: ["minimal", "low", "medium", "high", "xhigh"],
+      defaultLevel: "high",
+      canDisable: false,
+      outputsThinking: true,
+      outputsSignatures: true,
+    },
+    modalities: {
+      input: ["text", "image", "video", "audio", "pdf"],
+      output: ["text"],
+    },
+    releaseDate: "2026-12-18",
+    lastUpdated: "2026-12-18",
+    openWeights: false,
+    structuredOutput: true,
+    temperatureSupported: false,
+    provider: "google",
+  },
+  {
+    type: "text",
     modelName: "gemini-4-hydrogen",
-    description: "Gemini 4 Hydrogen (GA November 12, 2026). 1M context window (a unified input and output limit), 64K output per synchronous request by default (up to 1,048,576 with long decode); maxInputTokens leaves room for a full 64K output. $1.50 input (all modalities) / $7.50 output / $0.075 cache read per 1M; no long-context tier. Has a free tier. Implicit caching only; explicit caching is not supported. From January 12, 2027, cache writes cost 1.25x the input rate. Thinking levels low/medium/high/xhigh (default high) — `minimal` returns an error. Out-of-range temperature/top_p/top_k return a 400; in-range values are ignored.",
+    description: "Gemini 4 Hydrogen (GA November 12, 2026). Succeeded by gemini-helium at the same price; not deprecated. 1M context window (a unified input and output limit), 64K output per synchronous request by default (up to 1,048,576 with long decode); maxInputTokens leaves room for a full 64K output. $1.50 input (all modalities) / $7.50 output / $0.075 cache read per 1M; no long-context tier. Has a free tier. Implicit caching only; explicit caching is not supported. From January 12, 2027, cache writes cost 1.25x the input rate. Thinking levels low/medium/high/xhigh (default high) — `minimal` returns an error. Out-of-range temperature/top_p/top_k return a 400; in-range values are ignored.",
     maxInputTokens: 983040,
     maxOutputTokens: 65536,
     inputTokenCost: 1.5,
@@ -2113,8 +2139,40 @@ export const textModels = [
   },
   {
     type: "text",
+    modelName: "claude-opus-5-6",
+    description: "Anthropic's recommended default model (released 2026-12-21), for long-running agentic coding and knowledge work. Supersedes claude-opus-5-5 at the same price. Cache reads are 0.05x base input ($0.20/MTok) rather than the standard 0.1x. Adaptive thinking is always on (`disabled` and `budget_tokens` return a 400) and defaults to effort `medium`; thinking text is omitted unless requested. Forced tool use (tool_choice any/tool), temperature/top_p/top_k and assistant prefill return a 400. A request that sends thinking blocks back returns a 400 if the system prompt, tools or messages before them changed. Structured outputs can end with the stop reason `schema_enforcement_failed`. Requires 30-day data retention unless the organization is eligible for zero data retention. 1M context window, 128K max output.",
+    maxInputTokens: 1000000,
+    maxOutputTokens: 128000,
+    inputTokenCost: 4,
+    cachedInputTokenCost: 0.2,
+    cacheCreationInputTokenCost: 5,
+    outputTokenCost: 20,
+    outputTokensPerSecond: 129,
+    reasoning: {
+      thinkingStyle: "adaptive",
+      levels: ["low", "medium", "high", "xhigh", "max"],
+      defaultLevel: "medium",
+      canDisable: false,
+      outputsThinking: true,
+      outputsSignatures: true,
+    },
+    modalities: {
+      input: ["text", "image", "pdf"],
+      output: ["text"],
+    },
+    knowledge: "2026-10",
+    releaseDate: "2026-12-21",
+    lastUpdated: "2026-12-21",
+    family: "claude-opus",
+    openWeights: false,
+    temperatureSupported: false,
+    forcedToolUse: false,
+    provider: "anthropic",
+  },
+  {
+    type: "text",
     modelName: "claude-opus-5-5",
-    description: "Anthropic's recommended default model (released 2026-09-22), superseding claude-opus-5 at a lower price. Cache reads are 0.05x base input ($0.20/MTok) rather than the standard 0.1x. Adaptive thinking is always on (cannot be disabled — `disabled` or `budget_tokens` returns a 400) and defaults to effort `medium`; thinking text is omitted unless requested. Forced tool use (tool_choice any/tool) returns a 400. 1M context window, 128K max output.",
+    description: "Previous Opus-tier model (released 2026-09-22), superseded by claude-opus-5-6 at the same price; not deprecated, and has no data retention requirement. Cache reads are 0.05x base input ($0.20/MTok) rather than the standard 0.1x. Adaptive thinking is always on (cannot be disabled — `disabled` or `budget_tokens` returns a 400) and defaults to effort `medium`; thinking text is omitted unless requested. Forced tool use (tool_choice any/tool) returns a 400. 1M context window, 128K max output.",
     maxInputTokens: 1000000,
     maxOutputTokens: 128000,
     inputTokenCost: 4,
@@ -2146,7 +2204,7 @@ export const textModels = [
   {
     type: "text",
     modelName: "claude-fable-5-2",
-    description: "Anthropic's most capable widely released model (released 2026-11-09), for the most demanding reasoning and long-horizon agentic work (claude-opus-5-5 is the recommended default for everything else). Successor to claude-fable-5-1 at a lower price ($8/$40 vs $10/$50); cache reads stay at 0.025x base input ($0.20/MTok). Adaptive thinking is always on (`disabled`, `between_tools` and `budget_tokens` return a 400) and defaults to effort `high`; the raw chain of thought is never returned, and thinking text is omitted unless `display: \"summarized\"` is requested. Forced tool use (tool_choice any/tool) and temperature/top_p/top_k return a 400. Requires 30-day data retention (not available under zero data retention). 1M context window at standard pricing, 128K max output.",
+    description: "Anthropic's most capable widely released model (released 2026-11-09), for the most demanding reasoning and long-horizon agentic work (claude-opus-5-6 is the recommended default for everything else). Successor to claude-fable-5-1 at a lower price ($8/$40 vs $10/$50); cache reads stay at 0.025x base input ($0.20/MTok). Adaptive thinking is always on (`disabled`, `between_tools` and `budget_tokens` return a 400) and defaults to effort `high`; the raw chain of thought is never returned, and thinking text is omitted unless `display: \"summarized\"` is requested. Forced tool use (tool_choice any/tool) and temperature/top_p/top_k return a 400. Requires 30-day data retention (not available under zero data retention). 1M context window at standard pricing, 128K max output.",
     maxInputTokens: 1000000,
     maxOutputTokens: 128000,
     inputTokenCost: 8,
@@ -2210,7 +2268,7 @@ export const textModels = [
   {
     type: "text",
     modelName: "claude-opus-5",
-    description: "Legacy Opus-tier model, superseded by claude-opus-5-5 (which is cheaper at $4/$20). Strong on deep reasoning, agentic and long-horizon work. Thinking is on by default; it can be disabled only at effort `high` or below (xhigh/max return a 400). 1M context window, 128K max output.",
+    description: "Legacy Opus-tier model, superseded by claude-opus-5-6 (which is cheaper at $4/$20). Strong on deep reasoning, agentic and long-horizon work. Thinking is on by default; it can be disabled only at effort `high` or below (xhigh/max return a 400). 1M context window, 128K max output.",
     maxInputTokens: 1000000,
     maxOutputTokens: 128000,
     inputTokenCost: 5,
@@ -2272,7 +2330,7 @@ export const textModels = [
   {
     type: "text",
     modelName: "claude-opus-4-8",
-    description: "Claude Opus 4.8 — legacy model; prefer claude-opus-5-5. Same per-token pricing as Opus 4.7 with improved tool-use efficiency (~290 tokens for tool-use system prompt vs 675 on 4.7). Adaptive thinking is off by default. 1M context window, 128K max output.",
+    description: "Claude Opus 4.8 — legacy model; prefer claude-opus-5-6. Same per-token pricing as Opus 4.7 with improved tool-use efficiency (~290 tokens for tool-use system prompt vs 675 on 4.7). Adaptive thinking is off by default. 1M context window, 128K max output.",
     maxInputTokens: 1000000,
     maxOutputTokens: 128000,
     inputTokenCost: 5,
@@ -2303,7 +2361,7 @@ export const textModels = [
   {
     type: "text",
     modelName: "claude-opus-4-7",
-    description: "Claude Opus 4.7 — legacy model; prefer claude-opus-5-5. Complex reasoning and agentic coding. Features Adaptive Thinking that auto-tunes reasoning compute per request. 1M context window, 128K max output. Knowledge cutoff: January 2026.",
+    description: "Claude Opus 4.7 — legacy model; prefer claude-opus-5-6. Complex reasoning and agentic coding. Features Adaptive Thinking that auto-tunes reasoning compute per request. 1M context window, 128K max output. Knowledge cutoff: January 2026.",
     maxInputTokens: 1000000,
     maxOutputTokens: 128000,
     inputTokenCost: 5,
@@ -2334,7 +2392,7 @@ export const textModels = [
   {
     type: "text",
     modelName: "claude-opus-4-6",
-    description: "Claude Opus 4.6 — legacy model. Use claude-opus-5-5 instead. 1M context window, 128K max output.",
+    description: "Claude Opus 4.6 — legacy model. Use claude-opus-5-6 instead. 1M context window, 128K max output.",
     maxInputTokens: 1000000,
     maxOutputTokens: 128000,
     inputTokenCost: 5,
@@ -2364,8 +2422,40 @@ export const textModels = [
   },
   {
     type: "text",
+    modelName: "claude-sonnet-5-6",
+    description: "Current Sonnet-tier model (released 2026-12-21), superseding claude-sonnet-5-5 at the same price. Adaptive thinking is always on and defaults to effort `medium` (`high` on Sonnet 5.5); `disabled`, `between_tools` and `budget_tokens` return a 400. Thinking text is omitted unless requested. Forced tool use (tool_choice any/tool), temperature/top_p/top_k and assistant prefill return a 400. A request that sends thinking blocks back returns a 400 if the system prompt, tools or messages before them changed. Structured outputs can end with the stop reason `schema_enforcement_failed`. Cache reads are 0.05x base input ($0.10/MTok) rather than the standard 0.1x. 1M context window, 128K max output.",
+    maxInputTokens: 1000000,
+    maxOutputTokens: 128000,
+    inputTokenCost: 2,
+    cachedInputTokenCost: 0.1,
+    cacheCreationInputTokenCost: 2.5,
+    outputTokenCost: 10,
+    outputTokensPerSecond: 169,
+    reasoning: {
+      thinkingStyle: "adaptive",
+      levels: ["low", "medium", "high", "xhigh", "max"],
+      defaultLevel: "medium",
+      canDisable: false,
+      outputsThinking: true,
+      outputsSignatures: true,
+    },
+    modalities: {
+      input: ["text", "image", "pdf"],
+      output: ["text"],
+    },
+    knowledge: "2026-10",
+    releaseDate: "2026-12-21",
+    lastUpdated: "2026-12-21",
+    family: "claude-sonnet",
+    openWeights: false,
+    temperatureSupported: false,
+    forcedToolUse: false,
+    provider: "anthropic",
+  },
+  {
+    type: "text",
     modelName: "claude-sonnet-5-5",
-    description: "Current Sonnet-tier model (released 2026-09-28), superseding claude-sonnet-5 at the same price. Adaptive thinking is always on and defaults to effort `high`; `thinking: {type: \"disabled\"}` and `budget_tokens` return a 400. The lowest setting is `thinking: {type: \"between_tools\"}` (low/medium/high effort only), which skips up-front thinking but still emits short thinking blocks between tool calls. Thinking text is omitted unless requested. Forced tool use (tool_choice any/tool) and non-default temperature/top_p/top_k return a 400. Same tokenizer as Sonnet 5. Cache reads are 0.05x base input ($0.10/MTok) rather than the standard 0.1x. 1M context window, 128K max output.",
+    description: "Previous Sonnet-tier model (released 2026-09-28), superseded by claude-sonnet-5-6 at the same price; not deprecated. Adaptive thinking is always on and defaults to effort `high`; `thinking: {type: \"disabled\"}` and `budget_tokens` return a 400. The lowest setting is `thinking: {type: \"between_tools\"}` (low/medium/high effort only), which skips up-front thinking but still emits short thinking blocks between tool calls. Thinking text is omitted unless requested. Forced tool use (tool_choice any/tool) and non-default temperature/top_p/top_k return a 400. Same tokenizer as Sonnet 5. Cache reads are 0.05x base input ($0.10/MTok) rather than the standard 0.1x. 1M context window, 128K max output.",
     maxInputTokens: 1000000,
     maxOutputTokens: 128000,
     inputTokenCost: 2,
@@ -2397,7 +2487,7 @@ export const textModels = [
   {
     type: "text",
     modelName: "claude-sonnet-5",
-    description: "Legacy Sonnet-tier model, superseded by claude-sonnet-5-5 at the same price. Near-Opus quality on coding and agentic work. Adaptive thinking on by default; supports the full low/medium/high/xhigh/max effort range. New tokenizer (~30% more tokens for the same text vs Sonnet 4.6). The $2/$10 per MTok launch rate is now the standard price — the increase to $3/$15 scheduled for 2026-09-01 was cancelled. 1M context window, 128K max output.",
+    description: "Legacy Sonnet-tier model, superseded by claude-sonnet-5-6 at the same price. Near-Opus quality on coding and agentic work. Adaptive thinking on by default; supports the full low/medium/high/xhigh/max effort range. New tokenizer (~30% more tokens for the same text vs Sonnet 4.6). The $2/$10 per MTok launch rate is now the standard price — the increase to $3/$15 scheduled for 2026-09-01 was cancelled. 1M context window, 128K max output.",
     maxInputTokens: 1000000,
     maxOutputTokens: 128000,
     inputTokenCost: 2,
@@ -2428,7 +2518,7 @@ export const textModels = [
   {
     type: "text",
     modelName: "claude-sonnet-4-6",
-    description: "Claude Sonnet 4.6 — legacy model. Use claude-sonnet-5-5 instead. 1M context window, 128K max output.",
+    description: "Claude Sonnet 4.6 — legacy model. Use claude-sonnet-5-6 instead. 1M context window, 128K max output.",
     maxInputTokens: 1000000,
     maxOutputTokens: 128000,
     inputTokenCost: 3,
@@ -2526,7 +2616,7 @@ export const textModels = [
   {
     type: "text",
     modelName: "claude-3-7-sonnet-latest",
-    description: "Claude 3.7 Sonnet — retired 2026-02-19. Use claude-sonnet-5-5 instead.",
+    description: "Claude 3.7 Sonnet — retired 2026-02-19. Use claude-sonnet-5-6 instead.",
     maxInputTokens: 200000,
     maxOutputTokens: 8192,
     inputTokenCost: 3,
@@ -2585,7 +2675,7 @@ export const textModels = [
   {
     type: "text",
     modelName: "claude-opus-4-5",
-    description: "Claude Opus 4.5 — earlier Opus generation. Deprecated 2026-11-23; retires January 22, 2027. Migrate to claude-opus-5-5. Supports the effort parameter alongside budget_tokens thinking.",
+    description: "Claude Opus 4.5 — earlier Opus generation. Deprecated 2026-11-23; retires January 22, 2027. Migrate to claude-opus-5-6, or claude-opus-5-5 if you can't meet its data retention requirement. Supports the effort parameter alongside budget_tokens thinking.",
     maxInputTokens: 200000,
     maxOutputTokens: 64000,
     inputTokenCost: 5,
@@ -2614,7 +2704,7 @@ export const textModels = [
   {
     type: "text",
     modelName: "claude-sonnet-4-5",
-    description: "Claude Sonnet 4.5 — earlier Sonnet generation. Retired November 30, 2026 on the Claude API (deprecated 2026-09-30). Use claude-sonnet-5-5.",
+    description: "Claude Sonnet 4.5 — earlier Sonnet generation. Retired November 30, 2026 on the Claude API (deprecated 2026-09-30). Use claude-sonnet-5-6.",
     disabled: true,
     maxInputTokens: 200000,
     maxOutputTokens: 64000,
@@ -2956,7 +3046,7 @@ export const decisionModels: DecisionModel[] = [
   },
   // Other vendors' decision models on OpenRouter's System One route.
   //
-  // Hand-maintained: a snapshot of OpenRouter's list taken 2026-11-28. The
+  // Hand-maintained: a snapshot of OpenRouter's list taken 2026-12-22. The
   // list changes often, and nothing refreshes these entries
   // (scripts/refresh-from-modelsdev.ts writes only text models). To redo
   // them, fetch the list (no key needed):
@@ -2967,11 +3057,27 @@ export const decisionModels: DecisionModel[] = [
   // (dollars per token) times 1,000,000; Jev must come out at 0.042. Every
   // `pricing.completion` was "0". Left out: "~" alias ids, the typesafe/jev-*
   // ids (Jev is listed above by its bare names), and any model whose
-  // `endpoints` does not include /api/alpha/decisions (cloudflare/clairic is
+  // `endpoints` does not include /api/v1/decisions (cloudflare/clairic is
   // an extraction model). The two Span-01 Lite ids list a prompt price of "0";
   // OpenRouter describes Span-01 Lite as "the free, lighter tier of Span-01".
   // No entry has maxQuestions: neither the list nor OpenRouter's decisions
   // reference states a question cap for these models or for the route.
+  {
+    type: "decision",
+    modelName: "subquadratic/subq-snap-1.3",
+    provider: "openrouter",
+    description:
+      "SubQ Snap 1.3, Subquadratic's long-context decision model over text and images (393K context), through OpenRouter. Image tokens cost $0.04 per 1M, which the cost shown here leaves out.",
+    inputTokenCost: 0.02,
+  },
+  {
+    type: "decision",
+    modelName: "celeris/celeris-1.1-decision",
+    provider: "openrouter",
+    description:
+      "Celeris 1.1 Decision, Celeris's decision model over text, through OpenRouter.",
+    inputTokenCost: 0.004,
+  },
   {
     type: "decision",
     modelName: "antdigital/lingdt-decision-fast-1.0:free",
@@ -3142,14 +3248,6 @@ export const decisionModels: DecisionModel[] = [
   },
   {
     type: "decision",
-    modelName: "nace-ai/drex-max-finance",
-    provider: "openrouter",
-    description:
-      "Drex Max Finance, a finance-tuned version of Nace.AI's 27B Drex Max, through OpenRouter. Expires December 19, 2026.",
-    inputTokenCost: 0.06,
-  },
-  {
-    type: "decision",
     modelName: "parallel/decisions-fast",
     provider: "openrouter",
     description:
@@ -3187,14 +3285,6 @@ export const decisionModels: DecisionModel[] = [
     description:
       "Elephant 1, a 9B decision model from Baseten's Base Labs built on Qwen3.5-9B, through OpenRouter.",
     inputTokenCost: 0.035,
-  },
-  {
-    type: "decision",
-    modelName: "nace-ai/drex-max",
-    provider: "openrouter",
-    description:
-      "Drex Max, Nace.AI's decision model, through OpenRouter. Expires December 19, 2026; use nace-ai/drex-max-v2.",
-    inputTokenCost: 0.06,
   },
   {
     type: "decision",
@@ -3273,7 +3363,7 @@ export const decisionModels: DecisionModel[] = [
     modelName: "cloudflare/clef-flash",
     provider: "openrouter",
     description:
-      "Clef Flash, the fast 9B member of Cloudflare's open-source Clef family (Qwen3.5-9B), through OpenRouter. OpenRouter lists $0.038 per 1M input tokens; its DeepInfra endpoint charges $0.019.",
+      "Clef Flash, the fast 9B member of Cloudflare's open-source Clef family (Qwen3.5-9B), through OpenRouter.",
     inputTokenCost: 0.038,
   },
   {
@@ -3281,24 +3371,8 @@ export const decisionModels: DecisionModel[] = [
     modelName: "cloudflare/clef",
     provider: "openrouter",
     description:
-      "Clef, Cloudflare's open-source 27B multimodal decision model (Qwen3.8-27B), through OpenRouter. OpenRouter lists $0.192 per 1M input tokens (DeepInfra); its Cloudflare and PrimeIntellect endpoints charge $0.24.",
-    inputTokenCost: 0.192,
-  },
-  {
-    type: "decision",
-    modelName: "cloudflare/clairic",
-    provider: "openrouter",
-    description:
-      "Clairic, Cloudflare's System One-style extraction model, through OpenRouter.",
-    inputTokenCost: 0.1,
-  },
-  {
-    type: "decision",
-    modelName: "togethercomputer/tev1-4b-experimental",
-    provider: "openrouter",
-    description:
-      "Tev1 4B Experimental, Together AI's experimental decision model fine-tuned from Qwen3.5-4B, through OpenRouter.",
-    inputTokenCost: 0.042,
+      "Clef, Cloudflare's open-source 27B multimodal decision model (Qwen3.8-27B), through OpenRouter. OpenRouter lists $0.24 per 1M input tokens; its DeepInfra endpoint charges $0.192.",
+    inputTokenCost: 0.24,
   },
   {
     type: "decision",
@@ -3433,8 +3507,8 @@ export const hostedTools: HostedTool[] = [
       freeAllowance: "5,000 search requests/month (shared across Gemini 3 and newer models)",
       note: "Billed per query; a request may issue multiple queries. Gemini 3 and newer are subject to a default daily cap of 1,500 requests.",
       perModel: {
-        "gemini-2.5-pro": { amount: 0.035, freeAllowance: "1,500/day", note: "Billed per prompt (Gemini 2.5)." },
-        "gemini-2.5-flash": { amount: 0.035, freeAllowance: "1,500/day shared", note: "Billed per prompt (Gemini 2.5)." },
+        // gemini-2.5-pro and gemini-2.5-flash route to Gemini 3 models, so
+        // they pay the per-query rate above.
         "gemini-2.5-flash-lite": { amount: 0.035, freeAllowance: "1,500/day shared", note: "Billed per prompt (Gemini 2.5)." },
       },
     },
@@ -3461,7 +3535,7 @@ export const hostedTools: HostedTool[] = [
     category: "maps_grounding",
     description: "Grounding with Google Maps (Gemini 4, Gemini 3 and Gemini 2.5 Flash-Lite).",
     providerToolId: "google_maps",
-    models: ["gemini-4-carbon", "gemini-4-argon", "gemini-4-neon", "gemini-4-hydrogen", "gemini-3.1-pro-preview", "gemini-3-flash-preview", "gemini-3.6-flash", "gemini-3.8-flash", "gemini-3.1-flash-lite", "gemini-3.5-flash-lite", "gemini-2.5-flash-lite"],
+    models: ["gemini-4-carbon", "gemini-4-argon", "gemini-4-neon", "gemini-helium", "gemini-4-hydrogen", "gemini-3.1-pro-preview", "gemini-3-flash-preview", "gemini-3.6-flash", "gemini-3.8-flash", "gemini-3.1-flash-lite", "gemini-3.5-flash-lite", "gemini-2.5-flash-lite"],
     pricing: {
       unit: "per_call",
       amount: 0.014,
