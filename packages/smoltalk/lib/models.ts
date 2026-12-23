@@ -3058,34 +3058,15 @@ export const decisionModels: DecisionModel[] = [
   // `pricing.completion` was "0". Left out: "~" alias ids, the typesafe/jev-*
   // ids (Jev is listed above by its bare names), and any model whose
   // `endpoints` does not include /api/v1/decisions (cloudflare/clairic is
-  // an extraction model). The two Span-01 Lite ids list a prompt price of "0";
-  // OpenRouter describes Span-01 Lite as "the free, lighter tier of Span-01".
+  // an extraction model).
+  //
+  // Not every model on that list belongs here. This keeps the ones from
+  // well-known makers or with real use (a few million requests a week, from
+  // the daily counts on each model's openrouter.ai page). A model left out
+  // still works with `provider: "openrouter"`, with no cost reported.
+  //
   // No entry has maxQuestions: neither the list nor OpenRouter's decisions
   // reference states a question cap for these models or for the route.
-  {
-    type: "decision",
-    modelName: "subquadratic/subq-snap-1.3",
-    provider: "openrouter",
-    description:
-      "SubQ Snap 1.3, Subquadratic's long-context decision model over text and images (393K context), through OpenRouter. Image tokens cost $0.04 per 1M, which the cost shown here leaves out.",
-    inputTokenCost: 0.02,
-  },
-  {
-    type: "decision",
-    modelName: "celeris/celeris-1.1-decision",
-    provider: "openrouter",
-    description:
-      "Celeris 1.1 Decision, Celeris's decision model over text, through OpenRouter.",
-    inputTokenCost: 0.004,
-  },
-  {
-    type: "decision",
-    modelName: "antdigital/lingdt-decision-fast-1.0:free",
-    provider: "openrouter",
-    description:
-      "LingDT Decision Fast 1.0, Ant Digital's Ling-based decision model for software engineering judgments over code, through OpenRouter's free route.",
-    inputTokenCost: 0,
-  },
   {
     type: "decision",
     modelName: "baseten/groundhog-1",
@@ -3109,14 +3090,6 @@ export const decisionModels: DecisionModel[] = [
     description:
       "Microsoft-Decision-1.1, the successor to Microsoft-Decision-1, through OpenRouter.",
     inputTokenCost: 0.042,
-  },
-  {
-    type: "decision",
-    modelName: "levanto/sage2",
-    provider: "openrouter",
-    description:
-      "Sage 2, Levanto's decision model over text, through OpenRouter. Its route also lists $1 per 1M output tokens, which the cost shown here leaves out.",
-    inputTokenCost: 0.1,
   },
   {
     type: "decision",
@@ -3144,14 +3117,6 @@ export const decisionModels: DecisionModel[] = [
   },
   {
     type: "decision",
-    modelName: "nvidia/nemotron-3.5-decision-8b:free",
-    provider: "openrouter",
-    description:
-      "Nemotron 3.5 Decision 8B through OpenRouter's free route.",
-    inputTokenCost: 0,
-  },
-  {
-    type: "decision",
     modelName: "liquid/d1.3",
     provider: "openrouter",
     description:
@@ -3160,27 +3125,11 @@ export const decisionModels: DecisionModel[] = [
   },
   {
     type: "decision",
-    modelName: "nace-ai/drex-max-v2",
-    provider: "openrouter",
-    description:
-      "Drex Max v2, Nace.AI's 27B multimodal decision model, through OpenRouter.",
-    inputTokenCost: 0.06,
-  },
-  {
-    type: "decision",
     modelName: "cloudflare/clef-2",
     provider: "openrouter",
     description:
       "Clef 2, Cloudflare's multimodal decision model, through OpenRouter.",
     inputTokenCost: 0.24,
-  },
-  {
-    type: "decision",
-    modelName: "morph/prism",
-    provider: "openrouter",
-    description:
-      "Prism, Morph's AI-text detector, through OpenRouter. It answers one fixed yes/no question (was the text written by AI) and an optional choice of which provider wrote it.",
-    inputTokenCost: 0.042,
   },
   {
     type: "decision",
@@ -3197,22 +3146,6 @@ export const decisionModels: DecisionModel[] = [
     description:
       "d1.2, Liquid AI's fast, cost-efficient omnimodal decision model, through OpenRouter.",
     inputTokenCost: 0.02,
-  },
-  {
-    type: "decision",
-    modelName: "heygen/heygen-decision-1-turbo",
-    provider: "openrouter",
-    description:
-      "HeyGen Decision 1 Turbo, the lower-cost variant of HeyGen Decision 1 (text, images, and video), through OpenRouter.",
-    inputTokenCost: 0.09,
-  },
-  {
-    type: "decision",
-    modelName: "heygen/heygen-decision-1",
-    provider: "openrouter",
-    description:
-      "HeyGen Decision 1, HeyGen's decision model over text, images, and video, through OpenRouter.",
-    inputTokenCost: 0.14,
   },
   {
     type: "decision",
@@ -3248,22 +3181,6 @@ export const decisionModels: DecisionModel[] = [
   },
   {
     type: "decision",
-    modelName: "parallel/decisions-fast",
-    provider: "openrouter",
-    description:
-      "Parallel's web-grounded decision model, through OpenRouter. Listed at a prompt price of 0.",
-    inputTokenCost: 0,
-  },
-  {
-    type: "decision",
-    modelName: "morph/reflex",
-    provider: "openrouter",
-    description:
-      "Morph's decision model Reflex, through OpenRouter.",
-    inputTokenCost: 0.042,
-  },
-  {
-    type: "decision",
     modelName: "baseten/joey-1",
     provider: "openrouter",
     description:
@@ -3285,14 +3202,6 @@ export const decisionModels: DecisionModel[] = [
     description:
       "Elephant 1, a 9B decision model from Baseten's Base Labs built on Qwen3.5-9B, through OpenRouter.",
     inputTokenCost: 0.035,
-  },
-  {
-    type: "decision",
-    modelName: "perplexity/pplx-decider-flash-v1.2",
-    provider: "openrouter",
-    description:
-      "Decider Flash V1.2, Perplexity's 4B decision model and the cheaper sibling of Decider V1.2, through OpenRouter. Expires December 28, 2026.",
-    inputTokenCost: 0.01,
   },
   {
     type: "decision",
@@ -3320,14 +3229,6 @@ export const decisionModels: DecisionModel[] = [
   },
   {
     type: "decision",
-    modelName: "scaledown/classify-1",
-    provider: "openrouter",
-    description:
-      "Classify-1, ScaleDown's structured decision model, through OpenRouter.",
-    inputTokenCost: 0.04,
-  },
-  {
-    type: "decision",
     modelName: "microsoft/microsoft-decision-1",
     provider: "openrouter",
     description:
@@ -3341,14 +3242,6 @@ export const decisionModels: DecisionModel[] = [
     description:
       "Clef Omni, the mixture-of-experts member of Cloudflare's open-source Clef family (Qwen3-Omni-30B-A3B), through OpenRouter.",
     inputTokenCost: 0.15,
-  },
-  {
-    type: "decision",
-    modelName: "upstage/solar-decide-flash",
-    provider: "openrouter",
-    description:
-      "Solar Decide Flash, Upstage's low-latency decision model on Solar Mini 4, through OpenRouter.",
-    inputTokenCost: 0.05,
   },
   {
     type: "decision",
@@ -3373,46 +3266,6 @@ export const decisionModels: DecisionModel[] = [
     description:
       "Clef, Cloudflare's open-source 27B multimodal decision model (Qwen3.8-27B), through OpenRouter. OpenRouter lists $0.24 per 1M input tokens; its DeepInfra endpoint charges $0.192.",
     inputTokenCost: 0.24,
-  },
-  {
-    type: "decision",
-    modelName: "upstage/solar-decide",
-    provider: "openrouter",
-    description:
-      "Solar Decide, Upstage's structured decision model on Solar Mini 4, through OpenRouter.",
-    inputTokenCost: 0.05,
-  },
-  {
-    type: "decision",
-    modelName: "respan/span-01",
-    provider: "openrouter",
-    description:
-      "Span-01, Respan's behavior scoring model, through OpenRouter.",
-    inputTokenCost: 0.02,
-  },
-  {
-    type: "decision",
-    modelName: "respan/span-01-lite",
-    provider: "openrouter",
-    description:
-      "Span-01 Lite, the free lighter tier of Respan's Span-01 behavior scoring model, through OpenRouter.",
-    inputTokenCost: 0,
-  },
-  {
-    type: "decision",
-    modelName: "respan/span-01-lite:free",
-    provider: "openrouter",
-    description:
-      "Span-01 Lite, the free lighter tier of Respan's Span-01 behavior scoring model, through OpenRouter's free route.",
-    inputTokenCost: 0,
-  },
-  {
-    type: "decision",
-    modelName: "jaredpalmer/kev-4b",
-    provider: "openrouter",
-    description:
-      "Kev 4B, Jared Palmer's small open-weight decision model on Qwen3.5-4B-Base, through OpenRouter.",
-    inputTokenCost: 0.042,
   },
 ];
 
