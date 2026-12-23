@@ -263,9 +263,10 @@ export function parseGoogleHostedTools(
   if (queries.length === 0 && sources.length === 0) {
     return [];
   }
-  // Gemini 2.5 bills per prompt (1), Gemini 3+ per query.
+  // Gemini 2.5 Flash-Lite bills per prompt (1), Gemini 3+ per query. The
+  // other 2.5 models route to Gemini 3 models and bill as they do.
   let callCount = queries.length;
-  if (model.startsWith("gemini-2.5")) {
+  if (model.startsWith("gemini-2.5-flash-lite")) {
     callCount = 1;
   }
   return [webSearchResult(provider, { queries, sources, citations, callCount, raw })];

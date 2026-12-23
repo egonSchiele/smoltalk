@@ -48,9 +48,14 @@ describe("estimateHostedToolCost", () => {
     const r: HostedToolResult = { tool: "web_search", provider: "anthropic", callCount: 3 };
     expect(estimateHostedToolCost(r, "claude-opus-4-8")).toBeCloseTo(0.03, 6);
   });
-  it("applies per-model overrides (gemini 2.5 = $0.035)", () => {
+  it("applies per-model overrides (gemini 2.5 flash-lite = $0.035)", () => {
     const r: HostedToolResult = { tool: "web_search", provider: "google", callCount: 1 };
-    expect(estimateHostedToolCost(r, "gemini-2.5-flash")).toBeCloseTo(0.035, 6);
+    expect(estimateHostedToolCost(r, "gemini-2.5-flash-lite")).toBeCloseTo(0.035, 6);
+  });
+  it("prices the 2.5 models that route to Gemini 3 at the Gemini 3 rate", () => {
+    const r: HostedToolResult = { tool: "web_search", provider: "google", callCount: 1 };
+    expect(estimateHostedToolCost(r, "gemini-2.5-flash")).toBeCloseTo(0.014, 6);
+    expect(estimateHostedToolCost(r, "gemini-2.5-pro")).toBeCloseTo(0.014, 6);
   });
   it("returns undefined without a callCount", () => {
     const r: HostedToolResult = { tool: "web_search", provider: "anthropic" };

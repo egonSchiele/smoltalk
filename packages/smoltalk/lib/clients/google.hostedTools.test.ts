@@ -30,10 +30,17 @@ describe("parseGoogleHostedTools", () => {
     expect(out[0].callCount).toBe(2);
     expect(out[0].raw).toBeDefined(); // full grounding payload preserved
   });
-  it("callCount = 1 on gemini 2.5 (billed per prompt)", () => {
-    const out = parseGoogleHostedTools(result, "google", "gemini-2.5-flash");
+  it("callCount = 1 on gemini 2.5 flash-lite (billed per prompt)", () => {
+    const out = parseGoogleHostedTools(result, "google", "gemini-2.5-flash-lite");
     expect(out[0].callCount).toBe(1);
   });
+  it.each(["gemini-2.5-pro", "gemini-2.5-flash"])(
+    "callCount = #queries on %s, which routes to a Gemini 3 model",
+    (model) => {
+      const out = parseGoogleHostedTools(result, "google", model);
+      expect(out[0].callCount).toBe(2);
+    },
+  );
   it("degrades gracefully when groundingChunks is missing", () => {
     const r = { candidates: [{ groundingMetadata: { webSearchQueries: ["x"] } }] };
     const out = parseGoogleHostedTools(r, "google", "gemini-3-pro-preview");

@@ -12,12 +12,12 @@ import { getLogger } from "./logger.js";
 
 /** The Anthropic models that accept a `tool_addition` or `tool_removal`
  *  message (beta `mid-conversation-tool-changes-2026-07-01`): Fable and
- *  Mythos 5 to 5.2, Opus 4.8, 5 and 5.5, Sonnet 5.5, and Haiku 5.5. Sonnet 5
- *  does not. A name this does not know is refused: a wrong "yes" is a 400 on
+ *  Mythos 5 to 5.2, Opus 4.8, 5, 5.5 and 5.6, Sonnet 5.5 and 5.6, and Haiku
+ *  5.5. Sonnet 5 does not. A name this does not know is refused: a wrong "yes" is a 400 on
  *  every request, and a wrong "no" is one cache miss. A dated snapshot name
  *  (`claude-haiku-5-5-20261101`) counts as its family. */
 export function anthropicSupportsToolSwitch(model: string): boolean {
-  return /^claude-(?:fable-5(?:-[12])?|mythos-5(?:-[12])?|opus-4-8|opus-5(?:-5)?|sonnet-5-5|haiku-5-5)(?:-\d{8})?$/.test(
+  return /^claude-(?:fable-5(?:-[12])?|mythos-5(?:-[12])?|opus-4-8|opus-5(?:-[56])?|sonnet-5-[56]|haiku-5-5)(?:-\d{8})?$/.test(
     model,
   );
 }
