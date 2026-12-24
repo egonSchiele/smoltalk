@@ -1,5 +1,7 @@
 # Changelog
 
+## smoltalk 0.24.1 (2026-12-24)
+Update models.
 ## smoltalk 0.24.0 (2026-12-20)
 
 ### Added
