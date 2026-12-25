@@ -368,6 +368,9 @@ mid-request, so this plugin keeps it alive and reuses it:
   import { disposeAll } from "smoltalk-llama-cpp";
   await disposeAll();
   ```
+- `loadedChatModelPaths()` lists the chat models that are loaded and ready, by
+  file path. It loads nothing, so it is safe to call to show which models are
+  in memory. A model still loading is not listed.
 
 > Why reuse instead of a fresh context per call: disposing a `LlamaContext`
 > immediately after generation races `node-llama-cpp`'s internal checkpoint

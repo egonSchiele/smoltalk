@@ -1,3 +1,7 @@
+## version 0.11.0 (12/25/2026)
+
+- New `loadedChatModelPaths()`: the file paths of the chat models that are loaded and ready, without loading any. A model still loading, one that failed or was disposed, and a model held only as a draft, for embeddings or for decisions are not listed.
+
 ## version 0.10.0 (11/30/2026)
 
 download progress to the caller

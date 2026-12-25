@@ -128,9 +128,24 @@ function getSharedLlama(): Promise<Llama> {
   return llamaPromise;
 }
 
-// Store the PROMISE of an entry, not the resolved entry, so two concurrent
-// first calls for the same model share one loadModel()/createContext().
-const registry: Record<string, Promise<ModelEntry>> = Object.create(null);
+/** One chat model of the registry. `loading` is the PROMISE of its entry, not
+ *  the resolved entry, so two concurrent first calls for the same model share
+ *  one loadModel()/createContext(). `ready` is set once that promise
+ *  resolves. It lives here, beside the promise, so an entry that was disposed
+ *  while it loaded can never mark the one that replaced it. */
+type ChatSlot = { loading: Promise<ModelEntry>; ready: boolean };
+
+const registry: Record<string, ChatSlot> = Object.create(null);
+
+/**
+ * The chat models this process holds ready to use, as resolved file paths
+ * (the keys disposeModel() takes). Loads nothing. A model still loading, one
+ * that failed or was disposed, and a model held only as a draft, for
+ * embeddings or for decisions are left out.
+ */
+export function loadedChatModelPaths(): string[] {
+  return Object.keys(registry).filter((key) => registry[key].ready);
+}
 
 function keyFor(modelDir: string, modelFile: string): string {
   return path.resolve(path.join(modelDir, modelFile));
@@ -270,17 +285,25 @@ export function acquireModelEntry(
 ): Promise<ModelEntry> {
   const key = keyFor(modelDir, modelFile);
   const draft = draftPath === undefined ? undefined : path.resolve(draftPath);
-  let entryPromise = registry[key];
-  if (!entryPromise) {
-    entryPromise = createEntry(key, contextSize, draft, draftOptions);
-    registry[key] = entryPromise;
+  const held = registry[key];
+  if (!held) {
+    const slot: ChatSlot = {
+      loading: createEntry(key, contextSize, draft, draftOptions),
+      ready: false,
+    };
+    registry[key] = slot;
     contextSizeUsed[key] = contextSize;
     draftUsed[key] = draft;
-    // If loading fails, drop the cached rejection so a later call can retry.
-    entryPromise.catch(() => {
-      if (registry[key] === entryPromise) delete registry[key];
-    });
-    return entryPromise;
+    slot.loading.then(
+      () => {
+        slot.ready = true;
+      },
+      () => {
+        // If loading fails, drop the cached rejection so a later call can retry.
+        if (registry[key] === slot) delete registry[key];
+      },
+    );
+    return slot.loading;
   }
   if (contextSize !== contextSizeUsed[key]) {
     getLogger().warn(
@@ -301,7 +324,7 @@ export function acquireModelEntry(
         `draft before any other call.`,
     );
   }
-  return entryPromise;
+  return held.loading;
 }
 
 // Embedding entries, keyed by resolved model path like `registry`. Stored as
@@ -481,15 +504,15 @@ export async function disposeModel(key: string): Promise<void> {
  * for unknown keys.
  */
 async function disposeChatEntry(key: string): Promise<void> {
-  const entryPromise = registry[key];
-  if (!entryPromise) return;
+  const slot = registry[key];
+  if (!slot) return;
   delete registry[key];
   delete contextSizeUsed[key];
   delete draftUsed[key];
 
   let entry: ModelEntry;
   try {
-    entry = await entryPromise;
+    entry = await slot.loading;
   } catch {
     // Entry never finished loading; nothing native to free.
     return;

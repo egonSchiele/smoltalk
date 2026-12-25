@@ -6,6 +6,7 @@ export { decide } from "./decide.js";
 export {
   disposeAll,
   disposeModel,
+  loadedChatModelPaths,
   modelKey,
   acquireModelEntry,
   acquireEmbeddingEntry,
