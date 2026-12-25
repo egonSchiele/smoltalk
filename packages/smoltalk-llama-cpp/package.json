@@ -1,6 +1,6 @@
 {
   "name": "smoltalk-llama-cpp",
-  "version": "0.10.0",
+  "version": "0.11.0",
   "description": "node-llama-cpp provider for smoltalk",
   "type": "module",
   "scripts": {
