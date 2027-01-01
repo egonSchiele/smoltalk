@@ -1,6 +1,9 @@
 node_modules
 .*
 !.github
+!.perry/
+.perry/*
+!.perry/environments.yaml
 !.gitignore
 !.npmrc
 dist
