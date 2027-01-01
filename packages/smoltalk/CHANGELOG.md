@@ -1,7 +1,14 @@
 # Changelog
 
-## smoltalk 0.24.1 (2026-12-24)
+## smoltalk 0.24.3 (2027-01-01)
+
 Update models.
+List the chat models loaded in memory.
+
+## smoltalk 0.24.1 (2026-12-24)
+
+Update models.
+
 ## smoltalk 0.24.0 (2026-12-20)
 
 ### Added
