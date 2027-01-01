@@ -170,6 +170,7 @@ export const speechToTextModels = [
   {
     type: "speech-to-text",
     modelName: "whisper-1",
+    disabled: true,
     description: "Scheduled shutdown February 26, 2027 (announced 2026-08-26); use gpt-transcribe or gpt-live-transcribe instead.",
     perMinuteCost: 0.006,
     provider: "openai",
@@ -250,6 +251,7 @@ export const textToSpeechModels = [
   {
     type: "text-to-speech",
     modelName: "tts-1",
+    disabled: true,
     description: "Scheduled shutdown January 6, 2027 (announced 2026-10-01); migrate to gpt-realtime-2.1-mini.",
     perCharacterCost: 0.000015,
     provider: "openai",
@@ -260,6 +262,7 @@ export const textToSpeechModels = [
   {
     type: "text-to-speech",
     modelName: "tts-1-hd",
+    disabled: true,
     description: "Scheduled shutdown January 6, 2027 (announced 2026-10-01); migrate to gpt-realtime-2.1-mini.",
     perCharacterCost: 0.00003,
     provider: "openai",
@@ -289,20 +292,18 @@ export const textToSpeechModels = [
     type: "text-to-speech",
     modelName: "gemini-3.8-flash-tts",
     provider: "google",
-    description: "Gemini 3.8 Flash TTS (GA 2026-09-22). Introductory pricing through December 31, 2026; $1.00 input / $18.00 audio output per 1M from January 1, 2027.",
-    inputTokenCost: 0.5, // $/1M text-input tokens, verified 2026-09-27
-    outputAudioTokenCost: 9.0, // $/1M audio-output tokens
-    priceChange: { date: "2027-01-01", inputTokenCost: 1.0, outputAudioTokenCost: 18.0 },
+    description: "Gemini 3.8 Flash TTS (GA 2026-09-22). $1.00 input / $18.00 audio output per 1M.",
+    inputTokenCost: 1.0,
+    outputAudioTokenCost: 18.0,
     formats: ["pcm", "wav"],
   },
   {
     type: "text-to-speech",
     modelName: "gemini-3.8-flash-lite-tts",
     provider: "google",
-    description: "Gemini 3.8 Flash-Lite TTS (GA 2026-09-22). Introductory pricing through December 31, 2026; $1.00 input / $12.00 audio output per 1M from January 1, 2027.",
-    inputTokenCost: 0.5, // $/1M text-input tokens, verified 2026-09-27
-    outputAudioTokenCost: 6.0, // $/1M audio-output tokens
-    priceChange: { date: "2027-01-01", inputTokenCost: 1.0, outputAudioTokenCost: 12.0 },
+    description: "Gemini 3.8 Flash-Lite TTS (GA 2026-09-22). $1.00 input / $12.00 audio output per 1M.",
+    inputTokenCost: 1.0,
+    outputAudioTokenCost: 12.0,
     formats: ["pcm", "wav"],
   },
   {
@@ -338,6 +339,7 @@ export const textModels = [
   {
     type: "text",
     modelName: "gpt-4o-mini",
+    disabled: true,
     description: "GPT-4o mini ('o' for 'omni') is a fast, affordable small model for focused tasks. It accepts both text and image inputs, and produces text outputs (including Structured Outputs). It is ideal for fine-tuning, and model outputs from a larger model like GPT-4o can be distilled to GPT-4o-mini to produce similar results at lower cost and latency. Knowledge cutoff: October 2023. Scheduled shutdown January 14, 2027 (announced 2026-10-14); migrate to gpt-6-luna.",
     maxInputTokens: 128000,
     maxOutputTokens: 16384,
@@ -361,6 +363,7 @@ export const textModels = [
   {
     type: "text",
     modelName: "gpt-4o",
+    disabled: true,
     description: "GPT-4o ('o' for 'omni') is our versatile, high-intelligence flagship model. It accepts both text and image inputs, and produces text outputs (including Structured Outputs). Knowledge cutoff: October 2023. Scheduled shutdown January 14, 2027 for the gpt-4o-2024-08-06 and gpt-4o-2024-11-20 snapshots (announced 2026-10-14); migrate to gpt-6-luna.",
     maxInputTokens: 128000,
     maxOutputTokens: 16384,
@@ -602,6 +605,7 @@ export const textModels = [
   {
     type: "text",
     modelName: "gpt-4.1",
+    disabled: true,
     description: "GPT-4.1 excels at instruction following and tool calling with 1M token context window. Knowledge cutoff: June 2024. Scheduled shutdown January 14, 2027 (announced 2026-10-14); migrate to gpt-6-luna.",
     maxInputTokens: 1047576,
     maxOutputTokens: 32768,
@@ -625,6 +629,7 @@ export const textModels = [
   {
     type: "text",
     modelName: "gpt-4.1-mini",
+    disabled: true,
     description: "GPT-4.1 mini excels at instruction following and tool calling with 1M token context window and low latency. Knowledge cutoff: June 2024. Scheduled shutdown January 14, 2027 (announced 2026-10-14); migrate to gpt-6-luna.",
     maxInputTokens: 1047576,
     maxOutputTokens: 32768,
@@ -765,6 +770,7 @@ export const textModels = [
   {
     type: "text",
     modelName: "gpt-5.1",
+    disabled: true,
     description: "GPT-5.1 is the flagship model for coding and agentic tasks with configurable reasoning effort. 400K context window. Knowledge cutoff: September 2024. Scheduled shutdown April 1, 2027 (announced 2026-10-01); migrate to gpt-6.2-sol.",
     maxInputTokens: 400000,
     maxOutputTokens: 128000,
@@ -918,6 +924,7 @@ export const textModels = [
   {
     type: "text",
     modelName: "gpt-5.4-nano",
+    disabled: true,
     description: "GPT-5.4 nano is the fastest and most affordable GPT-5.4 variant for classification, data extraction, ranking, and sub-agents. 400K context window. Knowledge cutoff: August 2025. Scheduled shutdown April 1, 2027 (announced 2026-10-01); migrate to gpt-6-luna.",
     maxInputTokens: 272000,
     maxOutputTokens: 128000,
@@ -1133,7 +1140,7 @@ export const textModels = [
     cachedInputTokenCost: 0.05,
     cacheCreationInputTokenCost: 1.25,
     outputTokenCost: 5,
-    outputTokensPerSecond: 62,
+    outputTokensPerSecond: 66,
     longContext: {
       inputTokenCost: 2,
       cachedInputTokenCost: 0.1,
@@ -1164,14 +1171,14 @@ export const textModels = [
   {
     type: "text",
     modelName: "gpt-6.3-astra",
-    description: "GPT-6.3 Astra (released 2026-12-11) for complex coding, visual design, and research. 1M context window (maximum input 922K tokens). Standard pricing for ≤272K input tokens; prompts above that are billed at 2x input/cache and 1.5x output for the whole request. Cache writes are priced at the 30-minute tier ($10/1M); 12-hour writes are $20/1M. Reasoning effort low/medium/high/xhigh/max; `none` and `minimal` are not supported, and there is no pro mode. The model also accepts audio input, which smoltalk does not send through the Responses API. Cataloged under openai-responses, like the other Astra models, because tool calling requires the Responses API. Knowledge cutoff: May 2026.",
+    description: "GPT-6.3 Astra (released 2026-12-11) for complex coding, visual design, and research. 1M context window (maximum input 922K tokens). Standard pricing for ≤272K input tokens; prompts above that are billed at 2x input/cache and 1.5x output for the whole request. Cache writes are priced at the 30-minute tier ($10/1M); 12-hour writes are $20/1M. Reasoning effort low/medium/high/xhigh/max; `none` and `minimal` are not supported, and there is no pro mode. In Responses, persistent reasoning can span tool calls and requires omitting fixed effort. The model also accepts audio input, which smoltalk does not send through the Responses API. Cataloged under openai-responses, like the other Astra models, because tool calling requires the Responses API. Knowledge cutoff: May 2026.",
     maxInputTokens: 922000,
     maxOutputTokens: 128000,
     inputTokenCost: 8,
     cachedInputTokenCost: 0.4,
     cacheCreationInputTokenCost: 10,
     outputTokenCost: 40,
-    outputTokensPerSecond: 58,
+    outputTokensPerSecond: 50,
     longContext: {
       inputTokenCost: 16,
       cachedInputTokenCost: 0.8,
@@ -1247,7 +1254,7 @@ export const textModels = [
     cachedInputTokenCost: 0.1,
     cacheCreationInputTokenCost: 2.5,
     outputTokenCost: 10,
-    outputTokensPerSecond: 58,
+    outputTokensPerSecond: 72,
     longContext: {
       inputTokenCost: 4,
       cachedInputTokenCost: 0.2,
@@ -1323,7 +1330,7 @@ export const textModels = [
     cachedInputTokenCost: 0.01,
     cacheCreationInputTokenCost: 0.125,
     outputTokenCost: 0.5,
-    outputTokensPerSecond: 118,
+    outputTokensPerSecond: 127,
     longContext: {
       inputTokenCost: 0.2,
       cachedInputTokenCost: 0.02,
@@ -1506,7 +1513,7 @@ export const textModels = [
     inputTokenCost: 4,
     cachedInputTokenCost: 0.2,
     outputTokenCost: 20,
-    outputTokensPerSecond: 58,
+    outputTokensPerSecond: 72,
     inputAudioTokenCost: 4,
     reasoning: {
       levels: ["low", "medium", "high"],
@@ -1533,7 +1540,7 @@ export const textModels = [
     description: "Gemini 4 Neon (GA November 18, 2026). 1M context window (a unified input and output limit), 64K output per synchronous request by default (up to 1,048,576 with long decode); maxInputTokens leaves room for a full 64K output. $3.00 input (all modalities) / $15.00 output / $0.15 cache read per 1M, flat across the full context window; no introductory price. Paid tier only. Implicit caching only; explicit caching is not supported. From January 12, 2027, cache writes cost 1.25x the input rate. Thinking levels low/medium/high/xhigh (default high) — `minimal` returns an error. Out-of-range temperature/top_p/top_k return a 400; in-range values are ignored.",
     maxInputTokens: 983040,
     maxOutputTokens: 65536,
-    outputTokensPerSecond: 99,
+    outputTokensPerSecond: 118,
     inputTokenCost: 3,
     cachedInputTokenCost: 0.15,
     outputTokenCost: 15,
@@ -1566,7 +1573,7 @@ export const textModels = [
     inputTokenCost: 1.5,
     cachedInputTokenCost: 0.075,
     outputTokenCost: 7.5,
-    outputTokensPerSecond: 234,
+    outputTokensPerSecond: 211,
     inputAudioTokenCost: 1.5,
     reasoning: {
       levels: ["minimal", "low", "medium", "high", "xhigh"],
@@ -1595,7 +1602,7 @@ export const textModels = [
     inputTokenCost: 1.5,
     cachedInputTokenCost: 0.075,
     outputTokenCost: 7.5,
-    outputTokensPerSecond: 164,
+    outputTokensPerSecond: 196,
     inputAudioTokenCost: 1.5,
     reasoning: {
       levels: ["low", "medium", "high", "xhigh"],
@@ -1625,7 +1632,7 @@ export const textModels = [
     inputTokenCost: 2,
     cachedInputTokenCost: 0.2,
     outputTokenCost: 12,
-    outputTokensPerSecond: 110,
+    outputTokensPerSecond: 103,
     longContext: {
       inputTokenCost: 4,
       cachedInputTokenCost: 0.4,
@@ -1684,21 +1691,14 @@ export const textModels = [
   {
     type: "text",
     modelName: "gemini-3.8-flash",
-    description: "Google's most intelligent Flash model (GA September 2, 2026), built on Gemini 3.7 Flash and engineered for long-horizon software engineering, autonomous agents, and complex enterprise workflows. 1M context window, 64K output. Introductory pricing $0.75 input (all modalities, including audio) / $3.75 output / $0.075 cache read per 1M through December 31, 2026 ($1.50 / $7.50 / $0.15 from January 1, 2027, recorded in priceChange). Thinking levels low/medium/high — `minimal` returns an error.",
+    description: "Google's most intelligent Flash model (GA September 2, 2026), built on Gemini 3.7 Flash and engineered for long-horizon software engineering, autonomous agents, and complex enterprise workflows. 1M context window, 64K output. $1.50 input (all modalities) / $7.50 output / $0.15 cache read per 1M. Thinking levels low/medium/high — `minimal` returns an error.",
     maxInputTokens: 1048576,
     maxOutputTokens: 65536,
-    inputTokenCost: 0.75,
-    cachedInputTokenCost: 0.075,
-    outputTokenCost: 3.75,
+    inputTokenCost: 1.5,
+    cachedInputTokenCost: 0.15,
+    outputTokenCost: 7.5,
     outputTokensPerSecond: 112,
-    inputAudioTokenCost: 0.75,
-    priceChange: {
-      date: "2027-01-01",
-      inputTokenCost: 1.5,
-      cachedInputTokenCost: 0.15,
-      outputTokenCost: 7.5,
-      inputAudioTokenCost: 1.5,
-    },
+    inputAudioTokenCost: 1.5,
     reasoning: {
       levels: ["low", "medium", "high"],
       defaultLevel: "medium",
@@ -1722,21 +1722,14 @@ export const textModels = [
   {
     type: "text",
     modelName: "gemini-3.7-flash",
-    description: "DEPRECATED October 8, 2026: requests to gemini-3.7-flash are now routed to gemini-3.8-flash (same price); no shutdown date announced. Gemini 3.7 Flash (GA August 13, 2026) for complex coding, agentic workflows, and reliable multi-step execution. 1M context window, 64K output. Introductory pricing $0.75 input (all modalities, including audio) / $3.75 output / $0.075 cache read per 1M through December 31, 2026 ($1.50 / $7.50 / $0.15 from January 1, 2027, recorded in priceChange). Thinking levels low/medium/high — `minimal` returns an error.",
+    description: "DEPRECATED October 8, 2026: requests to gemini-3.7-flash are now routed to gemini-3.8-flash (same price); no shutdown date announced. Gemini 3.7 Flash (GA August 13, 2026) for complex coding, agentic workflows, and reliable multi-step execution. 1M context window, 64K output. $1.50 input (all modalities) / $7.50 output / $0.15 cache read per 1M. Thinking levels low/medium/high — `minimal` returns an error.",
     maxInputTokens: 1048576,
     maxOutputTokens: 65536,
-    inputTokenCost: 0.75,
-    cachedInputTokenCost: 0.075,
-    outputTokenCost: 3.75,
+    inputTokenCost: 1.5,
+    cachedInputTokenCost: 0.15,
+    outputTokenCost: 7.5,
     outputTokensPerSecond: 272,
-    inputAudioTokenCost: 0.75,
-    priceChange: {
-      date: "2027-01-01",
-      inputTokenCost: 1.5,
-      cachedInputTokenCost: 0.15,
-      outputTokenCost: 7.5,
-      inputAudioTokenCost: 1.5,
-    },
+    inputAudioTokenCost: 1.5,
     reasoning: {
       levels: ["low", "medium", "high"],
       defaultLevel: "medium",
@@ -1761,21 +1754,14 @@ export const textModels = [
   {
     type: "text",
     modelName: "gemini-3.6-flash",
-    description: "Gemini 3.6 Flash (GA July 21, 2026), balancing speed and multimodal capabilities across general agentic and everyday tasks. Superseded by gemini-3.7-flash / gemini-3.8-flash. 1M context window, 64K output. Introductory pricing $0.75 input (all modalities, including audio) / $3.75 output / $0.075 cache read per 1M through December 31, 2026 ($1.50 / $7.50 / $0.15 from January 1, 2027, recorded in priceChange).",
+    description: "Gemini 3.6 Flash (GA July 21, 2026), balancing speed and multimodal capabilities across general agentic and everyday tasks. Superseded by gemini-3.7-flash / gemini-3.8-flash. 1M context window, 64K output. $1.50 input (all modalities) / $7.50 output / $0.15 cache read per 1M.",
     maxInputTokens: 1048576,
     maxOutputTokens: 65536,
-    inputTokenCost: 0.75,
-    cachedInputTokenCost: 0.075,
-    outputTokenCost: 3.75,
+    inputTokenCost: 1.5,
+    cachedInputTokenCost: 0.15,
+    outputTokenCost: 7.5,
     outputTokensPerSecond: 190,
-    inputAudioTokenCost: 0.75,
-    priceChange: {
-      date: "2027-01-01",
-      inputTokenCost: 1.5,
-      cachedInputTokenCost: 0.15,
-      outputTokenCost: 7.5,
-      inputAudioTokenCost: 1.5,
-    },
+    inputAudioTokenCost: 1.5,
     reasoning: {
       levels: ["minimal", "low", "medium", "high"],
       defaultLevel: "medium",
@@ -1864,7 +1850,7 @@ export const textModels = [
     inputTokenCost: 0.3,
     cachedInputTokenCost: 0.03,
     outputTokenCost: 2.5,
-    outputTokensPerSecond: 296,
+    outputTokensPerSecond: 306,
     inputAudioTokenCost: 0.3,
     reasoning: {
       levels: ["minimal", "low", "medium", "high"],
@@ -1944,22 +1930,15 @@ export const textModels = [
   {
     type: "text",
     modelName: "gemini-2.5-pro",
-    description: "DEPRECATED: since December 1, 2026, requests to gemini-2.5-pro are routed to gemini-3.8-flash and billed at its rates, with breaking changes (function calling, thought_signature validation, removed sampling parameters). Introductory pricing $0.75 input (all modalities) / $3.75 output / $0.075 cache read per 1M through December 31, 2026 ($1.50 / $7.50 / $0.15 from January 1, 2027, recorded in priceChange). No long-context tier. Call gemini-3.8-flash directly.",
+    description: "DEPRECATED: since December 1, 2026, requests to gemini-2.5-pro are routed to gemini-3.8-flash and billed at its rates, with breaking changes (function calling, thought_signature validation, removed sampling parameters). $1.50 input (all modalities) / $7.50 output / $0.15 cache read per 1M. No long-context tier. Call gemini-3.8-flash directly.",
     disabled: true,
     maxInputTokens: 1048576,
     maxOutputTokens: 65536,
-    inputTokenCost: 0.75,
-    cachedInputTokenCost: 0.075,
-    outputTokenCost: 3.75,
+    inputTokenCost: 1.5,
+    cachedInputTokenCost: 0.15,
+    outputTokenCost: 7.5,
     outputTokensPerSecond: 118,
-    inputAudioTokenCost: 0.75,
-    priceChange: {
-      date: "2027-01-01",
-      inputTokenCost: 1.5,
-      cachedInputTokenCost: 0.15,
-      outputTokenCost: 7.5,
-      inputAudioTokenCost: 1.5,
-    },
+    inputAudioTokenCost: 1.5,
     reasoning: {
       canDisable: false,
       outputsThinking: true,
@@ -2147,7 +2126,7 @@ export const textModels = [
     cachedInputTokenCost: 0.2,
     cacheCreationInputTokenCost: 5,
     outputTokenCost: 20,
-    outputTokensPerSecond: 129,
+    outputTokensPerSecond: 116,
     reasoning: {
       thinkingStyle: "adaptive",
       levels: ["low", "medium", "high", "xhigh", "max"],
@@ -2211,7 +2190,7 @@ export const textModels = [
     cachedInputTokenCost: 0.2,
     cacheCreationInputTokenCost: 10,
     outputTokenCost: 40,
-    outputTokensPerSecond: 109,
+    outputTokensPerSecond: 107,
     reasoning: {
       thinkingStyle: "adaptive",
       levels: ["low", "medium", "high", "xhigh", "max"],
@@ -2430,7 +2409,7 @@ export const textModels = [
     cachedInputTokenCost: 0.1,
     cacheCreationInputTokenCost: 2.5,
     outputTokenCost: 10,
-    outputTokensPerSecond: 169,
+    outputTokensPerSecond: 153,
     reasoning: {
       thinkingStyle: "adaptive",
       levels: ["low", "medium", "high", "xhigh", "max"],
@@ -2556,7 +2535,7 @@ export const textModels = [
     cachedInputTokenCost: 0.01,
     cacheCreationInputTokenCost: 0.125,
     outputTokenCost: 0.5,
-    outputTokensPerSecond: 227,
+    outputTokensPerSecond: 225,
     longContext: {
       inputTokenCost: 0.5,
       cachedInputTokenCost: 0.05,
@@ -2675,6 +2654,7 @@ export const textModels = [
   {
     type: "text",
     modelName: "claude-opus-4-5",
+    disabled: true,
     description: "Claude Opus 4.5 — earlier Opus generation. Deprecated 2026-11-23; retires January 22, 2027. Migrate to claude-opus-5-6, or claude-opus-5-5 if you can't meet its data retention requirement. Supports the effort parameter alongside budget_tokens thinking.",
     maxInputTokens: 200000,
     maxOutputTokens: 64000,
@@ -2794,6 +2774,7 @@ export const imageModels = [
   {
     type: "image",
     modelName: "gpt-image-2",
+    disabled: true,
     provider: "openai",
     description: "GPT Image 2. Scheduled shutdown February 10, 2027 (announced 2026-11-10); migrate to gpt-image-2.6-sunburst or gpt-image-2.6-flare. Superseded by the gpt-image-2.5 and gpt-image-2.6 Sunburst/Flare models; OpenAI names gpt-image-2.6-sunburst and gpt-image-2.6-flare as the replacements for gpt-image-1-mini, gpt-image-1.5 and chatgpt-image-latest (those shut down 2026-12-01).",
     inputTokenCost: 5,
@@ -2844,6 +2825,7 @@ export const imageModels = [
   {
     type: "image",
     modelName: "gemini-2.5-flash-image",
+    disabled: true,
     provider: "google",
     description:
       "aka nano-banana (released October 2, 2025). Deprecated; scheduled shutdown March 15, 2027. Migrate to gemini-3.1-flash-lite-image. $0.039/image; text/image input $0.30/1M.",
@@ -2890,6 +2872,7 @@ export const imageModels = [
   {
     type: "image",
     modelName: "gemini-3.1-flash-image",
+    disabled: true,
     provider: "google",
     description:
       "Deprecated October 6, 2026 (no shutdown date announced); replaced by gemini-nano-banana-3. Fast image generation with Gemini 3.1 Flash (GA). Supports resolutions from 512px to 4096px. ~$0.045/image at 512px, $0.067 at 1K, $0.101 at 2K, $0.151 at 4K; text/image input $0.50/1M, text/thinking output $3/1M, image output $60/1M.",
@@ -2981,18 +2964,16 @@ export const decisionModels: DecisionModel[] = [
     modelName: "jev-preview",
     provider: "typesafe",
     description:
-      "TypeSafe's preview alias, currently pointing to jev-1.16. Introductory price of $0.021 per 1M input tokens through December 31, 2026 (UTC); $0.042 from January 1, 2027.",
-    inputTokenCost: 0.021,
-    priceChange: { date: "2027-01-01", inputTokenCost: 0.042 },
+      "TypeSafe's preview alias, currently pointing to jev-1.16.",
+    inputTokenCost: 0.042,
   },
   {
     type: "decision",
     modelName: "jev-1.16",
     provider: "typesafe",
     description:
-      "Jev 1.16 (released 2026-12-16) through the TypeSafe decision protocol, supported until at least December 16, 2028. jev-latest still points to jev-1.14. No limit on question count; a request must fit in 64K tokens, 32K per question. Introductory price of $0.021 per 1M input tokens through December 31, 2026 (UTC); $0.042 from January 1, 2027.",
-    inputTokenCost: 0.021,
-    priceChange: { date: "2027-01-01", inputTokenCost: 0.042 },
+      "Jev 1.16 (released 2026-12-16) through the TypeSafe decision protocol, supported until at least December 16, 2028. jev-latest still points to jev-1.14. No limit on question count; a request must fit in 64K tokens, 32K per question.",
+    inputTokenCost: 0.042,
   },
   {
     type: "decision",
@@ -3015,9 +2996,8 @@ export const decisionModels: DecisionModel[] = [
     modelName: "jev-1.16",
     provider: "openrouter",
     description:
-      "Jev 1.16 through OpenRouter. Answers yes/no, choice, and score questions with calibrated probabilities. Introductory price of $0.021 per 1M input tokens through December 31, 2026 (UTC); $0.042 from January 1, 2027.",
-    inputTokenCost: 0.021,
-    priceChange: { date: "2027-01-01", inputTokenCost: 0.042 },
+      "Jev 1.16 through OpenRouter. Answers yes/no, choice, and score questions with calibrated probabilities.",
+    inputTokenCost: 0.042,
   },
   {
     type: "decision",
@@ -3046,7 +3026,7 @@ export const decisionModels: DecisionModel[] = [
   },
   // Other vendors' decision models on OpenRouter's System One route.
   //
-  // Hand-maintained: a snapshot of OpenRouter's list taken 2026-12-22. The
+  // Hand-maintained: a snapshot of OpenRouter's list taken 2027-01-01. The
   // list changes often, and nothing refreshes these entries
   // (scripts/refresh-from-modelsdev.ts writes only text models). To redo
   // them, fetch the list (no key needed):
@@ -3054,9 +3034,9 @@ export const decisionModels: DecisionModel[] = [
   //   curl -s "https://openrouter.ai/api/v1/models?output_modalities=decisions"
   //
   // modelName is the entry's `id`. inputTokenCost is `pricing.prompt`
-  // (dollars per token) times 1,000,000; Jev must come out at 0.042. Every
-  // `pricing.completion` was "0". Left out: "~" alias ids, the typesafe/jev-*
-  // ids (Jev is listed above by its bare names), and any model whose
+  // (dollars per token) times 1,000,000; Jev must come out at 0.042. Keep only
+  // models with free output and no per-request fee. Left out: "~" alias
+  // ids, the typesafe/jev-* ids (Jev is listed above by its bare names), and any model whose
   // `endpoints` does not include /api/v1/decisions (cloudflare/clairic is
   // an extraction model).
   //
@@ -3264,8 +3244,8 @@ export const decisionModels: DecisionModel[] = [
     modelName: "cloudflare/clef",
     provider: "openrouter",
     description:
-      "Clef, Cloudflare's open-source 27B multimodal decision model (Qwen3.8-27B), through OpenRouter. OpenRouter lists $0.24 per 1M input tokens; its DeepInfra endpoint charges $0.192.",
-    inputTokenCost: 0.24,
+      "Clef, Cloudflare's open-source 27B multimodal decision model (Qwen3.8-27B), through OpenRouter.",
+    inputTokenCost: 0.192,
   },
 ];
 
@@ -3388,7 +3368,7 @@ export const hostedTools: HostedTool[] = [
     category: "maps_grounding",
     description: "Grounding with Google Maps (Gemini 4, Gemini 3 and Gemini 2.5 Flash-Lite).",
     providerToolId: "google_maps",
-    models: ["gemini-4-carbon", "gemini-4-argon", "gemini-4-neon", "gemini-helium", "gemini-4-hydrogen", "gemini-3.1-pro-preview", "gemini-3-flash-preview", "gemini-3.6-flash", "gemini-3.8-flash", "gemini-3.1-flash-lite", "gemini-3.5-flash-lite", "gemini-2.5-flash-lite"],
+    models: ["gemini-4-carbon", "gemini-4-neon", "gemini-helium", "gemini-4-hydrogen", "gemini-3.1-pro-preview", "gemini-3-flash-preview", "gemini-3.6-flash", "gemini-3.8-flash", "gemini-3.1-flash-lite", "gemini-3.5-flash-lite", "gemini-2.5-flash-lite"],
     pricing: {
       unit: "per_call",
       amount: 0.014,

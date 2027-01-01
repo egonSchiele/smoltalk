@@ -133,7 +133,22 @@ describe("decide", () => {
       fetchMock.mockResolvedValueOnce(
         jsonResponse({ answers, usage: { input_tokens: 1_000_000, output_tokens: 0 } }),
       );
-      const r = await decide("hello", questions, { ...config, model: "jev-1.16" });
+      const r = await decide("hello", questions, {
+        ...config,
+        model: "jev-1.16",
+        modelData: {
+          schemaVersion: 1,
+          generatedAt: "2026-12-16T00:00:00Z",
+          hostedTools: [],
+          models: [{
+            type: "decision",
+            provider: "typesafe",
+            modelName: "jev-1.16",
+            inputTokenCost: 0.021,
+            priceChange: { date: "2027-01-01", inputTokenCost: 0.042 },
+          }],
+        },
+      });
       if (!r.success) throw new Error(r.error);
       expect(r.value.cost?.totalCost).toBe(inputCost);
     } finally {

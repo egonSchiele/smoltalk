@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
+import type { ModelDataBlob } from "./modelData.js";
 import { Model } from "../lib/model.js";
 import { promptResult } from "../lib/types.js";
 
@@ -223,6 +224,39 @@ describe("Model", () => {
     });
 
     describe("priceChange", () => {
+      // Keep the historical promotion independent of the live catalog.
+      const modelData: ModelDataBlob = {
+        schemaVersion: 1,
+        generatedAt: "2026-12-01T00:00:00Z",
+        hostedTools: [],
+        models: [
+          {
+            type: "text",
+            provider: "google",
+            modelName: "gemini-3.8-flash",
+            maxInputTokens: 1048576,
+            maxOutputTokens: 65536,
+            inputTokenCost: 0.75,
+            outputTokenCost: 3.75,
+            cachedInputTokenCost: 0.075,
+            priceChange: {
+              date: "2027-01-01",
+              inputTokenCost: 1.5,
+              outputTokenCost: 7.5,
+              cachedInputTokenCost: 0.15,
+            },
+          },
+          {
+            type: "text-to-speech",
+            provider: "google",
+            modelName: "gemini-3.8-flash-tts",
+            inputTokenCost: 0.5,
+            outputAudioTokenCost: 9,
+            priceChange: { date: "2027-01-01", inputTokenCost: 1, outputAudioTokenCost: 18 },
+          },
+        ],
+      };
+
       afterEach(() => {
         vi.useRealTimers();
       });
@@ -231,7 +265,7 @@ describe("Model", () => {
       it("uses the base rates before the change date", () => {
         vi.useFakeTimers();
         vi.setSystemTime(new Date("2026-12-31T23:59:59Z"));
-        const cost = new Model("gemini-3.8-flash").calculateCost({
+        const cost = new Model("gemini-3.8-flash", "google", modelData).calculateCost({
           inputTokens: 1_000_000,
           outputTokens: 1_000_000,
         });
@@ -242,7 +276,7 @@ describe("Model", () => {
       it("uses the changed rates from the change date on", () => {
         vi.useFakeTimers();
         vi.setSystemTime(new Date("2027-01-01T00:00:00Z"));
-        const cost = new Model("gemini-3.8-flash").calculateCost({
+        const cost = new Model("gemini-3.8-flash", "google", modelData).calculateCost({
           inputTokens: 1_000_000,
           outputTokens: 1_000_000,
           cachedInputTokens: 1_000_000,
@@ -259,7 +293,7 @@ describe("Model", () => {
       ])("prices a text-to-speech model at $now", ({ now, inputCost, outputCost }) => {
         vi.useFakeTimers();
         vi.setSystemTime(new Date(now));
-        const cost = new Model("gemini-3.8-flash-tts").calculateCost({
+        const cost = new Model("gemini-3.8-flash-tts", "google", modelData).calculateCost({
           inputTokens: 1_000_000,
           outputTokens: 0,
           outputAudioTokens: 1_000_000,
