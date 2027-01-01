@@ -9,6 +9,10 @@ See each package's README for usage.
 
 ## Working in the repo
 
+Use the pinned pnpm version (`12.6.0`). If `pnpm --version` shows a different
+version here, use `corepack pnpm install`. The root `engines.pnpm` requirement
+rejects versions older than 10.16, which lack the `minimumReleaseAge` setting.
+
 ```bash
 pnpm install   # install everything
 make           # build all packages
